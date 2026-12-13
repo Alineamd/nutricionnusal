@@ -33,7 +33,7 @@ async function buildExport(patientId, { notasPrivadas = true } = {}) {
       medidasCorporales: (p.measurements || []).map(m => ({ fecha: m.recordedDate, cinturaCm: m.waistCm, caderaCm: m.hipCm, pechoCm: m.chestCm, brazoCm: m.armCm, musloCm: m.thighCm, grasaPct: m.bodyFatPct, masaMuscularKg: m.muscleMassKg })),
       revisionesSemanales: (p.checkins || []).map(c => ({ semana: c.weekStart, energia: c.energia, hambre: c.hambre, sueno: c.sueno, cumplimiento: c.cumplimiento, animo: c.animo, nota: c.nota })),
     },
-    dietasAsignadas: p.assignments.map(a => ({ nombre: a.weeklyDiet?.name, asignadaEl: a.startDate, actual: a.isCurrent,
+    dietasAsignadas: p.assignments.map(a => ({ nombre: a.weeklyDiet?.name, asignadaEl: a.startDate, actual: a.isCurrent, estado: a.status,
       comidas: (a.weeklyDiet?.meals || []).map(m => ({ semana: m.weekNumber, dia: m.dayName, comida: m.mealType, plato: m.mealName, kcal: m.calories, ingredientes: m.ingredients })) })),
     citas: p.appointments.map(a => ({ fecha: a.date, hora: a.time, motivo: a.note, estado: a.status })),
     mensajesChat: p.mensajes.map(m => ({ fecha: m.createdAt, de: m.senderRole === 'patient' ? 'paciente' : 'clínica', texto: m.texto })),
