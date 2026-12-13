@@ -71,7 +71,16 @@ insert into auth.users (id, email, raw_user_meta_data) values
   (:admin, 'Admin@Alinea.test', '{"full_name":"Admin ALINEA"}'),
   (:previo, 'previo@alinea.test', '{}');
 
-select tests.ok((select count(*) from public.profiles) = 2, 'el alta crea el perfil');
+select tests.ok((select count(*) from public.profiles) = 3, 'el alta crea el perfil');
+select tests.ok((select email from public.profiles where id = '99999999-9999-4999-8999-999999999999') = 'antigua@agencia.test',
+  'la migración crea el perfil de las cuentas que ya existían');
+
+-- Proyecto compartido: el alta de otra app nunca debe fallar por ALINEA Studio
+insert into auth.users (id, email) values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', null);
+insert into auth.users (id, email) values ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'ADMIN@alinea.test');
+select tests.ok(not exists (select 1 from public.profiles where id in ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb')),
+  'un alta sin correo o con correo repetido no se bloquea ni crea perfil');
+delete from auth.users where id in ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
 select tests.ok((select email from public.profiles where id = :admin) = 'admin@alinea.test', 'el correo se guarda en minúsculas');
 select tests.ok(public.promote_admin('admin@alinea.test') like 'Listo%', 'promote_admin desde el SQL Editor');
 

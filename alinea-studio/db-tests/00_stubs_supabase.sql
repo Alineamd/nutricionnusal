@@ -38,3 +38,7 @@ grant select on storage.buckets to authenticated;
 alter default privileges in schema public grant all on tables to anon, authenticated;
 alter default privileges in schema public grant all on functions to anon, authenticated;
 alter default privileges in schema public grant all on sequences to anon, authenticated;
+
+-- Una cuenta que ya existía antes de instalar ALINEA Studio (proyecto compartido)
+insert into auth.users (id, email, raw_user_meta_data)
+  values ('99999999-9999-4999-8999-999999999999', 'Antigua@Agencia.test', '{"full_name":"Cuenta previa"}');

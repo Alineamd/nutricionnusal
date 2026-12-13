@@ -11,6 +11,15 @@ Stack: React 19 + TypeScript + Vite · Supabase (Postgres con RLS, Auth, Storage
 
 > Esta carpeta es independiente de la app de NUSAL que vive en la raíz del repositorio. Tiene su propio `package.json`, su propio `netlify.toml` y **debe usar su propio proyecto de Supabase** (nunca la base de datos clínica de NUSAL).
 
+### Dónde está desplegada (13/12/2026)
+
+- **App:** https://alinea-studio-app.netlify.app (sitio `alinea-studio-app` del equipo de Netlify de ALINEA, subido desde esta carpeta; aún no está conectado al repositorio).
+- **Supabase:** instalada en el proyecto `control-redes-alinea` (`zoibbnhkwbubqqcxubvo`), el mismo de la app de control de redes, porque el plan gratuito no admite un tercer proyecto activo. Sus tablas son distintas (`workspaces`, `content_items`… frente a `clientes`, `contenido`…) y no se ven entre sí:
+  - una cuenta de cliente de Studio **no** tiene acceso a los datos de la agencia, porque esos datos exigen estar en `miembros`;
+  - una persona de `miembros` no ve nada en Studio hasta que se la invita a un espacio.
+  - Comparten la base de usuarios y la configuración de correos de acceso.
+  - Si un día se pasa a un proyecto propio, basta con aplicar las migraciones allí y cambiar las dos variables de Netlify.
+
 ---
 
 ## 1. Probarla sin configurar nada (modo demo)
@@ -28,7 +37,8 @@ Sin variables de Supabase arranca en **modo demostración**: eliges una persona 
 1. **Crea un proyecto nuevo** en Supabase (recomendado: región UE, p. ej. Frankfurt, por RGPD).
 2. **Aplica las migraciones**, en orden:
    - Con la CLI: `supabase link --project-ref <ref>` y `supabase db push`.
-   - O a mano: pega en el *SQL Editor* `supabase/migrations/20261213000001_alinea_studio.sql` y después `…000002_espacios_iniciales.sql` (crea los espacios de NUSAL y Yandai).
+   - O a mano: pega en el *SQL Editor*, en orden, los tres archivos de `supabase/migrations/`. `…000002_espacios_iniciales.sql` crea los espacios de NUSAL y Yandai.
+   - Se puede instalar en un proyecto que ya tenga otra app: no toca sus tablas, crea el perfil de las cuentas que ya existían y el alta de usuarios nunca falla por culpa de Studio.
 3. **Auth → URL Configuration:** *Site URL* = la dirección de la app; en *Redirect URLs* añade `https://TU-DOMINIO/**` (y `http://localhost:5173/**` para desarrollo).
 4. **Correo:** configura un SMTP propio (Auth → SMTP). El de serie de Supabase solo sirve para pruebas y envía muy pocos correos por hora.
 5. **Variables** (archivo `.env` en local o variables del sitio en Netlify):
@@ -107,7 +117,7 @@ Un sitio **nuevo**, separado del de NUSAL, conectado a este mismo repositorio:
 ```bash
 npm run typecheck   # TypeScript estricto
 npm test            # 16 pruebas: exportación CSV/ZIP, filtros, reglas de estado
-npm run test:db     # 71 comprobaciones de permisos (RLS, Storage, triggers) en un PostgreSQL 16 local temporal
+npm run test:db     # 73 comprobaciones de permisos (RLS, Storage, triggers) en un PostgreSQL 16 local temporal
 npm run build
 ```
 
@@ -136,4 +146,11 @@ alinea-studio/
 - `[NECESITO: logo y colores oficiales de ALINEA]` — la marca actual es provisional (marca en `src/components/ui.tsx`, colores en `src/styles/tokens.css`).
 - Colores de NUSAL y Yandai: supuestos; se cambian en «Ajustes» de cada cliente.
 - Validar la plantilla CSV con una cuenta real de Metricool (ver apartado 5).
-- SMTP propio y dominio definitivo antes de invitar a clientes.
+- **Supabase → Authentication → URL Configuration** del proyecto `control-redes-alinea`:
+  - Añadir `https://alinea-studio-app.netlify.app/**` en *Redirect URLs*.
+  - No cambiar la *Site URL*, que es la de la app de control de redes. Sin esta línea, los enlaces de acceso llevan a esa otra app.
+- SMTP propio (Auth → SMTP) antes de invitar a clientes. El correo de serie de Supabase solo envía a las direcciones del equipo de la organización.
+- Las plantillas de correo de acceso son las mismas para las dos apps: conviene redactarlas de forma neutra («ALINEA Marketing Digital»).
+- Conectar el sitio de Netlify al repositorio (base `alinea-studio`) para que cada cambio se publique solo.
+- Primera administración: entrar en la app y ejecutar `select public.promote_admin('correo');` en el SQL Editor.
+- Dominio definitivo, si se quiere (p. ej. un subdominio de alineamd.es).

@@ -245,10 +245,15 @@ $$;
 create or replace function public.handle_new_user()
 returns trigger language plpgsql security definer set search_path = '' as $$
 begin
+  -- Cuentas sin correo (teléfono, anónimas): no son de ALINEA Studio
+  if coalesce(trim(new.email), '') = '' then
+    return new;
+  end if;
+
   insert into public.profiles (id, email, full_name)
   values (new.id, lower(new.email),
-          coalesce(nullif(trim(new.raw_user_meta_data ->> 'full_name'), ''), split_part(new.email, '@', 1)))
-  on conflict (id) do nothing;
+          left(coalesce(nullif(trim(new.raw_user_meta_data ->> 'full_name'), ''), split_part(new.email, '@', 1)), 120))
+  on conflict do nothing;
 
   insert into public.workspace_members (workspace_id, user_id, role)
   select i.workspace_id, new.id, i.role
@@ -259,12 +264,25 @@ begin
   update public.invitations set accepted_at = now()
   where email = lower(new.email) and accepted_at is null;
   return new;
+exception when others then
+  -- Si el proyecto de Supabase es compartido con otra app, un fallo aquí
+  -- no debe impedir que nadie se registre: se avisa en el log y se sigue.
+  raise warning 'ALINEA Studio · handle_new_user (%): %', new.id, sqlerrm;
+  return new;
 end;
 $$;
 
 create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_user();
+
+-- Cuentas que ya existían antes de instalar ALINEA Studio
+insert into public.profiles (id, email, full_name)
+select u.id, lower(u.email),
+       left(coalesce(nullif(trim(u.raw_user_meta_data ->> 'full_name'), ''), split_part(u.email, '@', 1)), 120)
+from auth.users u
+where coalesce(trim(u.email), '') <> ''
+on conflict do nothing;
 
 -- Invitación a alguien que ya tiene cuenta: se le da acceso al momento
 create or replace function public.invitation_before_insert()
