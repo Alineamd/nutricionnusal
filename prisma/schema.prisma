@@ -242,6 +242,10 @@ model PatientDietAssignment {
   weeklyDiet   WeeklyDiet @relation(fields: [weeklyDietId], references: [id], onDelete: Cascade)
   startDate    DateTime   @default(now())
   isCurrent    Boolean    @default(true)
+  // borrador = la profesional la ha preparado pero el paciente aún NO la ve
+  // enviada  = el paciente la tiene (la vigente es la que además tiene isCurrent = true)
+  status       String     @default("enviada")
+  sentAt       DateTime?
 
   @@index([patientId])
 }

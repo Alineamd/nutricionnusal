@@ -4,16 +4,21 @@
 - Todas las librerías servidas desde el propio dominio (sin CDNs de terceros).
 - Cabeceras de seguridad estrictas (CSP, HSTS, anti-clickjacking...).
 Uso: python3 build_prod.py <salida> [config-json-de-prueba]
+Variables opcionales:
+  NUSAL_SRC  carpeta con index.html (JSX), manifest.json, sw.js e iconos (por defecto, la de este script;
+             si solo existe index.jsx.html se usa ese)
+  NUSAL_NM   node_modules con @babel/core, @babel/preset-react, terser y las librerías de /vendor
 """
 import sys, os, json, shutil, subprocess, hashlib, re
 
-SRC = '/home/claude/work/fe/nusal-netlify'
-NM = '/home/claude/work/node_modules'
-OUT = sys.argv[1] if len(sys.argv) > 1 else '/home/claude/nusal/public'
+HERE = os.path.dirname(os.path.abspath(__file__))
+SRC = os.environ.get('NUSAL_SRC', HERE)
+NM = os.environ.get('NUSAL_NM', os.path.join(os.path.dirname(HERE), 'node_modules'))
+OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(HERE), 'public')
 TEST_CONFIG = json.loads(sys.argv[2]) if len(sys.argv) > 2 else None
 
 shutil.rmtree(OUT, ignore_errors=True); os.makedirs(OUT + '/vendor'); os.makedirs(OUT + '/assets')
-html = open(SRC + '/index.html').read()
+html = open(SRC + '/index.html' if os.path.exists(SRC + '/index.html') else SRC + '/index.jsx.html').read()
 
 # 1) Código de la app: JSX → JS minificado
 m = re.search(r'<script type="text/babel">([\s\S]*?)</script>', html)
@@ -53,7 +58,7 @@ subprocess.run(['node', '-e', """
 const babel=require('@babel/core');const fs=require('fs');const {minify}=require('terser');
 (async()=>{const c=babel.transformSync(fs.readFileSync('/tmp/app.jsx','utf8'),{presets:[['@babel/preset-react',{runtime:'classic'}]],compact:false}).code;
 const r=await minify(c,{compress:{passes:2},mangle:{toplevel:false},format:{comments:false}});fs.writeFileSync('/tmp/app.min.js',r.code)})().catch(e=>{console.error(e);process.exit(1)});
-"""], check=True, cwd='/home/claude/work')
+"""], check=True, cwd=os.path.dirname(NM))
 app = open('/tmp/app.min.js').read()
 if PROD_BUILD:  # comprobación: ni una credencial ni un paciente de demostración en el paquete publicado
     for bad in ['admin123', 'nusal123', 'maria123', 'pac123', 'María García', 'Dra. García', 'maria@email.com', 'admin@nusal.es', 'nutricionista@nusal.es']:
