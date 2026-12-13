@@ -1,0 +1,3 @@
+# Herramienta privada de ALINEA: no indexar
+User-agent: *
+Disallow: /
