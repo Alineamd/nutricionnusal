@@ -75,9 +75,20 @@ Devuelve este JSON exacto:
   return { diet: extractJson(text), usage, model: MODEL };
 }
 
+// Cómo tiene que estar escrita la preparación (lo pidió la médico: paso a paso, que cualquiera pueda cocinarla)
+const STEP_RULES = `Reglas para la preparación ("steps"):
+- Entre 5 y 14 pasos, en el orden real de trabajo, escritos en segunda persona ("Lava", "Corta", "Añade").
+- Cada paso es UNA acción concreta y dice cómo hacerla: cantidades y medidas de corte (dados de 1 cm, juliana, rodajas finas), utensilio (sartén, cazo, horno, bandeja), temperatura o nivel de fuego (fuego medio, horno a 200 °C arriba y abajo), tiempo y la señal para saber que está listo (dorado, transparente, al pinchar sale limpio).
+- Empieza por la preparación previa (lavar, pelar, cortar, precalentar) y termina con el emplatado y cómo conservar las sobras si procede.
+- Usa solo los ingredientes de la receta, más agua, sal, pimienta y especias sin calorías. Cocina saludable: poco aceite (indica las cucharadas), plancha, horno, vapor o hervido; nada de fritos ni rebozados.
+- "minutos": tiempo aproximado de ese paso (número) o null si es inmediato.
+- "consejo": un truco útil y breve para ese paso, o null. No en todos los pasos: solo donde ayude de verdad.`;
+
+const STEP_JSON = '"steps": [{"texto":"Precalienta el horno a 200 °C con calor arriba y abajo.","minutos":10,"consejo":null}]';
+
 // Genera/adapta una receta con IA
 export async function generateRecipeWithAI({ query, patient }) {
-  const system = `Eres una chef nutricionista. Creas recetas saludables en español.
+  const system = `Eres una chef nutricionista. Creas recetas saludables en español, explicadas paso a paso para que una paciente sin experiencia en la cocina pueda hacerlas.
 Respondes SIEMPRE y ÚNICAMENTE con un objeto JSON válido, sin texto adicional ni markdown.`;
 
   const restr = patient
@@ -85,6 +96,7 @@ Respondes SIEMPRE y ÚNICAMENTE con un objeto JSON válido, sin texto adicional 
     : '';
 
   const user = `Crea una receta saludable sobre: "${query}". ${restr}
+${STEP_RULES}
 Devuelve este JSON exacto:
 {
   "name": "...",
@@ -92,11 +104,29 @@ Devuelve este JSON exacto:
   "time": "25 min",
   "servings": 2,
   "ingredients": [{"nombre":"salmón","cantidad":200,"unidad":"g"}],
-  "steps": ["Paso 1", "Paso 2"]
+  ${STEP_JSON}
 }`;
 
-  const { text, usage } = await callClaude(system, user, 2000);
+  const { text, usage } = await callClaude(system, user, 3000);
   return { recipe: extractJson(text), usage, model: MODEL };
+}
+
+// Reescribe la preparación de una receta YA existente con detalle paso a paso.
+// No cambia la receta: mismos ingredientes, mismas raciones. Solo explica cómo se hace.
+export async function detailRecipeStepsWithAI({ name, ingredients = [], servings, time, steps = [] }) {
+  const system = `Eres una chef nutricionista de una consulta de nutrición. Explicas recetas paso a paso, con detalle, para pacientes sin experiencia en la cocina.
+No cambias la receta: respetas sus ingredientes y raciones; solo explicas cómo se prepara.
+Respondes SIEMPRE y ÚNICAMENTE con un objeto JSON válido, sin texto adicional ni markdown.`;
+  const prev = (steps || []).map((s) => (typeof s === 'string' ? s : s?.texto || '')).filter(Boolean);
+  const user = `Receta: "${name}"
+Raciones: ${servings || 'sin indicar'}. Tiempo total orientativo: ${time || 'sin indicar'}.
+Ingredientes: ${JSON.stringify(ingredients)}
+${prev.length ? 'Preparación actual (resumida, respétala y desarróllala): ' + JSON.stringify(prev) : 'No tiene preparación escrita: escríbela entera.'}
+${STEP_RULES}
+Devuelve este JSON exacto:
+{ ${STEP_JSON} }`;
+  const { text, usage } = await callClaude(system, user, 3000);
+  return { steps: extractJson(text).steps, usage, model: MODEL };
 }
 
 // ── Catálogo de supermercados: mapea ingredientes → producto real por cadena ──

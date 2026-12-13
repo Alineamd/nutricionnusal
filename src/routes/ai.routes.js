@@ -1,7 +1,8 @@
 import { prisma } from '../db.js';
 import { calcTargetKcal, generateWeeklyDiet } from '../services/dietEngine.js';
-import { generateDietWithAI, generateRecipeWithAI, extractDietFromTextWithAI } from '../services/claude.js';
-import { tribunalDiet, tribunalRecipe } from '../services/guardrails.js';
+import { generateDietWithAI, generateRecipeWithAI, extractDietFromTextWithAI, detailRecipeStepsWithAI } from '../services/claude.js';
+import { tribunalDiet, tribunalRecipe, tribunalSteps } from '../services/guardrails.js';
+import { normalizeSteps } from './recipes.routes.js';
 import { logAiUsage } from '../services/costs.js';
 
 function ageFrom(birthDate) {
@@ -118,6 +119,32 @@ export default async function aiRoutes(fastify) {
     } catch (err) {
       fastify.log.error(err);
       return reply.code(502).send({ error: 'La IA no pudo generar la receta.', detail: err.message });
+    }
+  });
+
+  // ── Detallar la preparación de una receta paso a paso (la médico la revisa antes de guardar) ──
+  fastify.post('/ai/recipe/steps', {
+    preHandler: [fastify.requireStaff, requireAI],
+    schema: { body: { type: 'object', required: ['name'], additionalProperties: false, properties: {
+      name: { type: 'string', minLength: 2, maxLength: 150 },
+      ingredients: { type: 'array', maxItems: 80, items: { type: 'string', maxLength: 300 } },
+      servings: { type: ['number', 'string', 'null'] },
+      time: { type: ['string', 'null'], maxLength: 40 },
+      steps: { type: 'array', maxItems: 60, items: { anyOf: [{ type: 'string', maxLength: 2000 }, { type: 'object' }] } },
+    } } },
+  }, async (req, reply) => {
+    const t0 = Date.now();
+    try {
+      const { steps, usage, model } = await detailRecipeStepsWithAI(req.body);
+      const clean = normalizeSteps(steps).map((s) => (typeof s === 'string' ? { texto: s } : s));
+      const verdict = tribunalSteps(clean);
+      const costUsd = await logAiUsage({ endpoint: '/ai/recipe/steps', model, inputTokens: usage.input_tokens, outputTokens: usage.output_tokens, latencyMs: Date.now() - t0, approved: verdict.approved });
+      if (!verdict.approved) return reply.code(422).send({ error: 'La preparación generada no pasó la revisión automática. Prueba otra vez.', violaciones: verdict.violations });
+      return { steps: clean, _meta: { costeUsd: Math.round(costUsd * 10000) / 10000, tribunal: 'aprobada' } };
+    } catch (err) {
+      fastify.log.error(err);
+      await logAiUsage({ endpoint: '/ai/recipe/steps', model: 'error', inputTokens: 0, outputTokens: 0, latencyMs: Date.now() - t0, approved: false });
+      return reply.code(502).send({ error: 'La IA no pudo detallar la receta.', detail: err.message });
     }
   });
 
