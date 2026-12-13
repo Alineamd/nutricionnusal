@@ -23,8 +23,9 @@ export function estimateCost(model, inputTokens, outputTokens) {
 }
 
 // Registra una llamada de IA (no lanza si falla la BD: el coste no debe tumbar la app)
-export async function logAiUsage({ endpoint, model, inputTokens, outputTokens, latencyMs, approved }) {
-  const costUsd = estimateCost(model, inputTokens || 0, outputTokens || 0);
+// webSearches: búsquedas web de la IA (10 USD cada 1.000 búsquedas)
+export async function logAiUsage({ endpoint, model, inputTokens, outputTokens, latencyMs, approved, webSearches = 0 }) {
+  const costUsd = estimateCost(model, inputTokens || 0, outputTokens || 0) + (webSearches || 0) * 0.01;
   try {
     await prisma.aiUsage.create({
       data: {

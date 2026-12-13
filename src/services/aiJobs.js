@@ -1,0 +1,71 @@
+// ================================================================
+// Tareas de IA que tardan más de lo que deja una petición normal
+// (buscar recetas en internet y adaptarlas puede llevar 30-90 s y
+// las funciones normales de Netlify cortan a los 10 s).
+// · En Netlify: el estado se guarda en Netlify Blobs (UE) y el trabajo lo hace
+//   una función en segundo plano (netlify/functions/receta-ia-background.mjs).
+// · En un servidor propio: el trabajo corre en el mismo proceso y el estado en memoria.
+// ================================================================
+import crypto from 'node:crypto';
+
+const useBlobs = () => process.env.NUSAL_SERVERLESS === '1';
+const mem = new Map();
+const TTL_MS = 2 * 3600 * 1000;
+
+async function store() {
+  const { getStore } = await import('@netlify/blobs');
+  return getStore({ name: 'nusal-ia', region: process.env.BACKUP_BLOBS_REGION || 'eu-central-1', consistency: 'strong' });
+}
+
+export function newJobId() { return crypto.randomUUID(); }
+
+// Firma para que solo nuestra API pueda lanzar la función en segundo plano
+export function jobSignature(jobId) {
+  return crypto.createHmac('sha256', process.env.JWT_SECRET || 'solo-desarrollo-local').update('receta-ia:' + jobId).digest('hex');
+}
+export function validSignature(jobId, sig) {
+  const a = Buffer.from(jobSignature(jobId)); const b = Buffer.from(String(sig || ''));
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+export async function saveJob(id, data) {
+  const val = { ...data, updatedAt: Date.now() };
+  if (useBlobs()) { await (await store()).setJSON(id, val); return; }
+  mem.set(id, val);
+  for (const [k, v] of mem) if (Date.now() - v.updatedAt > TTL_MS) mem.delete(k);
+}
+
+export async function getJob(id) {
+  if (useBlobs()) return (await (await store()).get(id, { type: 'json' })) || null;
+  return mem.get(id) || null;
+}
+
+export async function deleteJob(id) {
+  if (useBlobs()) { await (await store()).delete(id).catch(() => {}); return; }
+  mem.delete(id);
+}
+
+// ── El trabajo en sí: buscar recetas reales, adaptar una y pasarla por el Tribunal ──
+export async function runRecipeSearchJob(jobId, input) {
+  const { searchRecipeWithAI } = await import('./claude.js');
+  const { tribunalRecipe, tribunalSteps } = await import('./guardrails.js');
+  const { logAiUsage } = await import('./costs.js');
+  const t0 = Date.now();
+  const job = (await getJob(jobId)) || {};
+  try {
+    const { recipe, usage, model } = await searchRecipeWithAI(input);
+    const v1 = tribunalRecipe(recipe, { patient: input.patient });
+    const v2 = tribunalSteps(recipe.steps, { patient: input.patient });
+    const approved = v1.approved && v2.approved;
+    const costUsd = await logAiUsage({ endpoint: '/ai/recipe/search', model, inputTokens: usage.input_tokens, outputTokens: usage.output_tokens, latencyMs: Date.now() - t0, approved, webSearches: usage.web_search_requests });
+    if (!approved) {
+      await saveJob(jobId, { ...job, status: 'error', error: 'La receta encontrada no pasó la revisión automática (' + [...v1.violations, ...v2.violations].join('; ') + '). Prueba otra vez o cambia la búsqueda.' });
+      return;
+    }
+    await saveJob(jobId, { ...job, status: 'lista', recipe, _meta: { costeUsd: Math.round(costUsd * 10000) / 10000, busquedas: usage.web_search_requests } });
+  } catch (err) {
+    console.error('NUSAL: búsqueda de receta', err);
+    await logAiUsage({ endpoint: '/ai/recipe/search', model: 'error', inputTokens: 0, outputTokens: 0, latencyMs: Date.now() - t0, approved: false });
+    await saveJob(jobId, { ...job, status: 'error', error: 'La IA no pudo buscar la receta. Prueba otra vez.' });
+  }
+}

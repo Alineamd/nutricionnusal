@@ -3,6 +3,7 @@ import { calcTargetKcal, generateWeeklyDiet } from '../services/dietEngine.js';
 import { generateDietWithAI, generateRecipeWithAI, extractDietFromTextWithAI, detailRecipeStepsWithAI } from '../services/claude.js';
 import { tribunalDiet, tribunalRecipe, tribunalSteps } from '../services/guardrails.js';
 import { normalizeSteps } from './recipes.routes.js';
+import { newJobId, saveJob, getJob, jobSignature, runRecipeSearchJob } from '../services/aiJobs.js';
 import { logAiUsage } from '../services/costs.js';
 
 function ageFrom(birthDate) {
@@ -120,6 +121,53 @@ export default async function aiRoutes(fastify) {
       fastify.log.error(err);
       return reply.code(502).send({ error: 'La IA no pudo generar la receta.', detail: err.message });
     }
+  });
+
+  // ── Buscar recetas reales en internet y adaptar una (tarda: se hace en segundo plano) ──
+  // 1) POST /ai/recipe/search → { jobId }   2) GET /ai/recipe/job/:id hasta que status = lista | error
+  fastify.post('/ai/recipe/search', {
+    preHandler: [fastify.requireStaff, requireAI],
+    schema: { body: { type: 'object', required: ['query'], additionalProperties: false, properties: {
+      query: { type: 'string', minLength: 2, maxLength: 120 },
+      needs: { type: 'string', maxLength: 400 },
+      patientId: { type: 'string', maxLength: 64 },
+      targetKcal: { type: 'integer', minimum: 100, maximum: 2000 },
+    } } },
+  }, async (req, reply) => {
+    const { query, needs, patientId, targetKcal } = req.body;
+    const p = patientId ? await prisma.patient.findUnique({ where: { id: patientId } }) : null;
+    // A la IA solo le llegan las restricciones, nunca datos que identifiquen a la paciente
+    const patient = p ? { allergies: p.allergies || [], dislikes: p.dislikes || [], dietType: p.dietType || null, goal: p.goal || null } : null;
+    const input = { query, needs: needs || '', patient, targetKcal: targetKcal || null };
+    const jobId = newJobId();
+    await saveJob(jobId, { status: 'buscando', userId: req.user.id, createdAt: Date.now() });
+    if (process.env.NUSAL_SERVERLESS === '1') {
+      const base = process.env.URL || process.env.DEPLOY_PRIME_URL;
+      try {
+        const r = await fetch(base + '/.netlify/functions/receta-ia-background', {
+          method: 'POST', headers: { 'content-type': 'application/json', 'x-nusal-firma': jobSignature(jobId) },
+          body: JSON.stringify({ jobId, input }),
+        });
+        if (r.status !== 202 && !r.ok) throw new Error('HTTP ' + r.status);
+      } catch (err) {
+        fastify.log.error(err);
+        await saveJob(jobId, { status: 'error', userId: req.user.id, error: 'No se pudo iniciar la búsqueda.' });
+        return reply.code(502).send({ error: 'No se pudo iniciar la búsqueda. Prueba otra vez.' });
+      }
+    } else {
+      runRecipeSearchJob(jobId, input); // servidor propio: en el mismo proceso, sin esperar
+    }
+    return reply.code(202).send({ jobId });
+  });
+
+  fastify.get('/ai/recipe/job/:id', {
+    preHandler: [fastify.requireStaff],
+    schema: { params: { type: 'object', required: ['id'], properties: { id: { type: 'string', pattern: '^[0-9a-f-]{36}$' } } } },
+  }, async (req, reply) => {
+    const job = await getJob(req.params.id);
+    if (!job || job.userId !== req.user.id) return reply.code(404).send({ error: 'Búsqueda no encontrada.' });
+    const { userId, ...rest } = job;
+    return rest;
   });
 
   // ── Detallar la preparación de una receta paso a paso (la médico la revisa antes de guardar) ──
