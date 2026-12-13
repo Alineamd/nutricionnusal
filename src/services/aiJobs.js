@@ -69,3 +69,27 @@ export async function runRecipeSearchJob(jobId, input) {
     await saveJob(jobId, { ...job, status: 'error', error: 'La IA no pudo buscar la receta. Prueba otra vez.' });
   }
 }
+
+// ── Detallar la preparación paso a paso de una receta (20-40 s con la IA) ──
+export async function runStepsJob(jobId, input) {
+  const { detailRecipeStepsWithAI } = await import('./claude.js');
+  const { tribunalSteps } = await import('./guardrails.js');
+  const { logAiUsage } = await import('./costs.js');
+  const { normalizeSteps } = await import('../routes/recipes.routes.js');
+  const t0 = Date.now();
+  const job = (await getJob(jobId)) || {};
+  try {
+    const { steps, usage, model } = await detailRecipeStepsWithAI(input);
+    const clean = normalizeSteps(steps).map((x) => (typeof x === 'string' ? { texto: x } : x));
+    const verdict = tribunalSteps(clean);
+    const costUsd = await logAiUsage({ endpoint: '/ai/recipe/steps', model, inputTokens: usage.input_tokens, outputTokens: usage.output_tokens, latencyMs: Date.now() - t0, approved: verdict.approved });
+    if (!verdict.approved) { await saveJob(jobId, { ...job, status: 'error', error: 'La preparación generada no pasó la revisión automática. Prueba otra vez.' }); return; }
+    await saveJob(jobId, { ...job, status: 'lista', steps: clean, _meta: { costeUsd: Math.round(costUsd * 10000) / 10000 } });
+  } catch (err) {
+    console.error('NUSAL: detallar receta', err);
+    await logAiUsage({ endpoint: '/ai/recipe/steps', model: 'error', inputTokens: 0, outputTokens: 0, latencyMs: Date.now() - t0, approved: false });
+    await saveJob(jobId, { ...job, status: 'error', error: 'La IA no pudo detallar la receta. Prueba otra vez.' });
+  }
+}
+
+export const JOB_RUNNERS = { buscar: runRecipeSearchJob, pasos: runStepsJob };

@@ -1,9 +1,8 @@
 import { prisma } from '../db.js';
 import { calcTargetKcal, generateWeeklyDiet } from '../services/dietEngine.js';
-import { generateDietWithAI, generateRecipeWithAI, extractDietFromTextWithAI, detailRecipeStepsWithAI } from '../services/claude.js';
-import { tribunalDiet, tribunalRecipe, tribunalSteps } from '../services/guardrails.js';
-import { normalizeSteps } from './recipes.routes.js';
-import { newJobId, saveJob, getJob, jobSignature, runRecipeSearchJob } from '../services/aiJobs.js';
+import { generateDietWithAI, generateRecipeWithAI, extractDietFromTextWithAI } from '../services/claude.js';
+import { tribunalDiet, tribunalRecipe } from '../services/guardrails.js';
+import { newJobId, saveJob, getJob, jobSignature, JOB_RUNNERS } from '../services/aiJobs.js';
 import { logAiUsage } from '../services/costs.js';
 
 function ageFrom(birthDate) {
@@ -37,6 +36,29 @@ function normalizeImportedDiet(raw) {
 // Sin clave de IA no se intenta nada (la app usa entonces su motor propio); así no se registran errores como coste
 async function requireAI(req, reply) {
   if (!process.env.ANTHROPIC_API_KEY) return reply.code(503).send({ error: 'La IA no está configurada en el servidor.', ia: false });
+}
+
+// Lanza una tarea larga de IA: en Netlify, en la función en segundo plano; en un servidor propio, en el mismo proceso
+async function startJob(fastify, req, reply, kind, input) {
+  const jobId = newJobId();
+  await saveJob(jobId, { kind, status: 'buscando', userId: req.user.id, createdAt: Date.now() });
+  if (process.env.NUSAL_SERVERLESS === '1') {
+    const base = process.env.URL || process.env.DEPLOY_PRIME_URL;
+    try {
+      const r = await fetch(base + '/.netlify/functions/receta-ia-background', {
+        method: 'POST', headers: { 'content-type': 'application/json', 'x-nusal-firma': jobSignature(jobId) },
+        body: JSON.stringify({ jobId, input }),
+      });
+      if (r.status !== 202 && !r.ok) throw new Error('HTTP ' + r.status);
+    } catch (err) {
+      fastify.log.error(err);
+      await saveJob(jobId, { kind, status: 'error', userId: req.user.id, error: 'No se pudo iniciar la tarea.' });
+      return reply.code(502).send({ error: 'No se pudo iniciar la IA. Prueba otra vez.' });
+    }
+  } else {
+    JOB_RUNNERS[kind](jobId, input); // sin esperar
+  }
+  return reply.code(202).send({ jobId });
 }
 
 export default async function aiRoutes(fastify) {
@@ -139,25 +161,7 @@ export default async function aiRoutes(fastify) {
     // A la IA solo le llegan las restricciones, nunca datos que identifiquen a la paciente
     const patient = p ? { allergies: p.allergies || [], dislikes: p.dislikes || [], dietType: p.dietType || null, goal: p.goal || null } : null;
     const input = { query, needs: needs || '', patient, targetKcal: targetKcal || null };
-    const jobId = newJobId();
-    await saveJob(jobId, { status: 'buscando', userId: req.user.id, createdAt: Date.now() });
-    if (process.env.NUSAL_SERVERLESS === '1') {
-      const base = process.env.URL || process.env.DEPLOY_PRIME_URL;
-      try {
-        const r = await fetch(base + '/.netlify/functions/receta-ia-background', {
-          method: 'POST', headers: { 'content-type': 'application/json', 'x-nusal-firma': jobSignature(jobId) },
-          body: JSON.stringify({ jobId, input }),
-        });
-        if (r.status !== 202 && !r.ok) throw new Error('HTTP ' + r.status);
-      } catch (err) {
-        fastify.log.error(err);
-        await saveJob(jobId, { status: 'error', userId: req.user.id, error: 'No se pudo iniciar la búsqueda.' });
-        return reply.code(502).send({ error: 'No se pudo iniciar la búsqueda. Prueba otra vez.' });
-      }
-    } else {
-      runRecipeSearchJob(jobId, input); // servidor propio: en el mismo proceso, sin esperar
-    }
-    return reply.code(202).send({ jobId });
+    return startJob(fastify, req, reply, 'buscar', input);
   });
 
   fastify.get('/ai/recipe/job/:id', {
@@ -170,7 +174,7 @@ export default async function aiRoutes(fastify) {
     return rest;
   });
 
-  // ── Detallar la preparación de una receta paso a paso (la médico la revisa antes de guardar) ──
+  // ── Detallar la preparación paso a paso (la médico la revisa antes de guardar). Tarea en segundo plano: → { jobId } ──
   fastify.post('/ai/recipe/steps', {
     preHandler: [fastify.requireStaff, requireAI],
     schema: { body: { type: 'object', required: ['name'], additionalProperties: false, properties: {
@@ -180,21 +184,7 @@ export default async function aiRoutes(fastify) {
       time: { type: ['string', 'null'], maxLength: 40 },
       steps: { type: 'array', maxItems: 60, items: { anyOf: [{ type: 'string', maxLength: 2000 }, { type: 'object' }] } },
     } } },
-  }, async (req, reply) => {
-    const t0 = Date.now();
-    try {
-      const { steps, usage, model } = await detailRecipeStepsWithAI(req.body);
-      const clean = normalizeSteps(steps).map((s) => (typeof s === 'string' ? { texto: s } : s));
-      const verdict = tribunalSteps(clean);
-      const costUsd = await logAiUsage({ endpoint: '/ai/recipe/steps', model, inputTokens: usage.input_tokens, outputTokens: usage.output_tokens, latencyMs: Date.now() - t0, approved: verdict.approved });
-      if (!verdict.approved) return reply.code(422).send({ error: 'La preparación generada no pasó la revisión automática. Prueba otra vez.', violaciones: verdict.violations });
-      return { steps: clean, _meta: { costeUsd: Math.round(costUsd * 10000) / 10000, tribunal: 'aprobada' } };
-    } catch (err) {
-      fastify.log.error(err);
-      await logAiUsage({ endpoint: '/ai/recipe/steps', model: 'error', inputTokens: 0, outputTokens: 0, latencyMs: Date.now() - t0, approved: false });
-      return reply.code(502).send({ error: 'La IA no pudo detallar la receta.', detail: err.message });
-    }
-  });
+  }, async (req, reply) => startJob(fastify, req, reply, 'pasos', req.body));
 
   // ── Importar una dieta desde el texto de un PDF / Word / Excel ──
   fastify.post('/ai/diet/import', {

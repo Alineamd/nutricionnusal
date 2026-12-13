@@ -184,8 +184,23 @@ const DB = {
   // La IA escribe la preparación paso a paso de una receta (la médico la revisa antes de guardar)
   async detailRecipeSteps(recipe) {
     if (!DB.ready) return {error:'Detallar con IA necesita el servidor conectado.'};
-    try { const d = await apiFetch('/ai/recipe/steps',{method:'POST',body:JSON.stringify({name:String(recipe.name||'').slice(0,150),ingredients:(recipe.ingredients||[]).map(ingText).filter(Boolean).slice(0,80),servings:recipe.servings||null,time:recipe.time?String(recipe.time).slice(0,40):null,steps:stepsNorm(recipe.steps).filter(x=>x.texto!==AUTO_STEP_TXT).map(x=>x.texto.slice(0,2000)).slice(0,60)})}); return {steps:stepsNorm(d.steps)}; }
+    let job;
+    try { job = await apiFetch('/ai/recipe/steps',{method:'POST',body:JSON.stringify({name:String(recipe.name||'').slice(0,150),ingredients:(recipe.ingredients||[]).map(ingText).filter(Boolean).slice(0,80),servings:recipe.servings||null,time:recipe.time?String(recipe.time).slice(0,40):null,steps:stepsNorm(recipe.steps).filter(x=>x.texto!==AUTO_STEP_TXT).map(x=>x.texto.slice(0,2000)).slice(0,60)})}); }
     catch(e){ const m=apiErr(e); return {error:m==='No se pudo guardar en el servidor.'?'La IA no pudo detallar la receta. Prueba otra vez.':m}; }
+    const j = await DB.waitAiJob(job.jobId);
+    return j.error ? j : {steps:stepsNorm(j.steps)};
+  },
+  // Espera a que termine una tarea de IA del servidor (consulta cada 3 s, máximo 5 min)
+  async waitAiJob(jobId,onTick) {
+    const t0=Date.now();
+    while(Date.now()-t0<5*60*1000){
+      await new Promise(r=>setTimeout(r,3000));
+      if(onTick)onTick(Math.round((Date.now()-t0)/1000));
+      let j; try{ j=await apiFetch('/ai/recipe/job/'+jobId); }catch(e){ continue; }
+      if(j.status==='error') return {error:j.error||'La IA no pudo terminar. Prueba otra vez.'};
+      if(j.status==='lista') return j;
+    }
+    return {error:'La IA está tardando demasiado. Prueba otra vez en un rato.'};
   },
   // Busca recetas reales en internet y adapta una (tarda: el servidor la hace en segundo plano y aquí se espera)
   async searchRecipe({query,needs,patientId,targetKcal},onTick) {
@@ -193,15 +208,9 @@ const DB = {
     let job;
     try { job = await apiFetch('/ai/recipe/search',{method:'POST',body:JSON.stringify({query:String(query).slice(0,120),...(needs?{needs:String(needs).slice(0,400)}:{}),...(isServerId(patientId)?{patientId}:{}),...(parseInt(targetKcal)>=100?{targetKcal:Math.min(2000,parseInt(targetKcal))}:{})})}); }
     catch(e){ const m=apiErr(e); return {error:m==='No se pudo guardar en el servidor.'?'No se pudo iniciar la búsqueda. Prueba otra vez.':m}; }
-    const t0=Date.now();
-    while(Date.now()-t0<5*60*1000){
-      await new Promise(r=>setTimeout(r,3000));
-      if(onTick)onTick(Math.round((Date.now()-t0)/1000));
-      let j; try{ j=await apiFetch('/ai/recipe/job/'+job.jobId); }catch(e){ continue; }
-      if(j.status==='error') return {error:j.error||'La búsqueda no salió bien. Prueba otra vez.'};
-      if(j.status==='lista'){ const d=j.recipe||{}; return {name:d.name,cal:d.cal,time:d.time,servings:d.servings,ingredients:(d.ingredients||[]).map(ingText).filter(Boolean),steps:stepsNorm(d.steps),fuente:d.fuente&&d.fuente.url?d.fuente:null,adaptaciones:Array.isArray(d.adaptaciones)?d.adaptaciones.map(String).slice(0,10):[]}; }
-    }
-    return {error:'La búsqueda está tardando demasiado. Prueba otra vez en un rato.'};
+    const j = await DB.waitAiJob(job.jobId,onTick);
+    if(j.error) return j;
+    const d=j.recipe||{}; return {name:d.name,cal:d.cal,time:d.time,servings:d.servings,ingredients:(d.ingredients||[]).map(ingText).filter(Boolean),steps:stepsNorm(d.steps),fuente:d.fuente&&d.fuente.url?d.fuente:null,adaptaciones:Array.isArray(d.adaptaciones)?d.adaptaciones.map(String).slice(0,10):[]};
   },
   // Crea una receta completa con IA a partir de una idea ("salmón al horno")
   async generateRecipe(query) {
