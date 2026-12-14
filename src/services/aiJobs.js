@@ -1,9 +1,9 @@
 // ================================================================
 // Tareas de IA que tardan más de lo que deja una petición normal
-// (buscar recetas en internet y adaptarlas puede llevar 30-90 s y
+// (buscar recetas, detallarlas o generar/importar dietas puede llevar 20-90 s y
 // las funciones normales de Netlify cortan a los 10 s).
 // · En Netlify: el estado se guarda en Netlify Blobs (UE) y el trabajo lo hace
-//   una función en segundo plano (netlify/functions/receta-ia-background.mjs).
+//   una función en segundo plano (netlify/functions/ia-background.mjs).
 // · En un servidor propio: el trabajo corre en el mismo proceso y el estado en memoria.
 // ================================================================
 import crypto from 'node:crypto';
@@ -92,4 +92,72 @@ export async function runStepsJob(jobId, input) {
   }
 }
 
-export const JOB_RUNNERS = { buscar: runRecipeSearchJob, pasos: runStepsJob };
+function ageFrom(birthDate) {
+  if (!birthDate) return 40;
+  return Math.floor((Date.now() - new Date(birthDate).getTime()) / (365.25 * 24 * 3600 * 1000));
+}
+
+// ── Dieta semanal con IA: Tribunal + coste + 1 reintento si es condenada ──
+export async function runDietJob(jobId, input) {
+  const { prisma } = await import('../db.js');
+  const { calcTargetKcal } = await import('./dietEngine.js');
+  const { generateDietWithAI } = await import('./claude.js');
+  const { tribunalDiet } = await import('./guardrails.js');
+  const { logAiUsage } = await import('./costs.js');
+  const job = (await getJob(jobId)) || {};
+  const fail = (error, extra = {}) => saveJob(jobId, { ...job, status: 'error', error, ...extra });
+  try {
+    const { patientId, targetKcal } = input || {};
+    const patient = patientId ? await prisma.patient.findUnique({ where: { id: patientId } }) : null;
+    const mealBank = await prisma.mealBank.findMany();
+    let kcal = targetKcal;
+    if (!kcal && patient?.currentWeight && patient?.heightCm) {
+      kcal = calcTargetKcal({ sex: patient.sex || 'F', weightKg: patient.currentWeight, heightCm: patient.heightCm, age: ageFrom(patient.birthDate), activityLevel: patient.activityLevel || 1.2, goal: patient.goal || 'perder' });
+    }
+    kcal = kcal || 2000;
+    let lastVerdict = null;
+    for (let i = 1; i <= 2; i++) {
+      const t0 = Date.now();
+      try {
+        const { diet, usage, model } = await generateDietWithAI({ patient: patient || {}, targetKcal: kcal, mealBank });
+        const verdict = tribunalDiet(diet, { targetKcal: kcal, patient });
+        const costUsd = await logAiUsage({ endpoint: '/ai/diet/generate', model, inputTokens: usage.input_tokens, outputTokens: usage.output_tokens, latencyMs: Date.now() - t0, approved: verdict.approved });
+        if (verdict.approved) {
+          await saveJob(jobId, { ...job, status: 'lista', diet: { targetKcal: kcal, ...diet, _meta: { costeUsd: Math.round(costUsd * 10000) / 10000, intento: i, tribunal: 'aprobada' } } });
+          return;
+        }
+        lastVerdict = verdict;
+        console.warn('NUSAL: el Tribunal condenó la dieta (intento ' + i + ')', JSON.stringify(verdict));
+      } catch (err) {
+        console.error('NUSAL: dieta con IA', err);
+        await logAiUsage({ endpoint: '/ai/diet/generate', model: 'error', inputTokens: 0, outputTokens: 0, latencyMs: Date.now() - t0, approved: false });
+        if (i === 2) { await fail('La IA no pudo generar la dieta.'); return; }
+      }
+    }
+    await fail('El Tribunal de Guardrails rechazó la dieta generada.', { violaciones: lastVerdict?.violations || [] });
+  } catch (err) {
+    console.error('NUSAL: dieta con IA', err);
+    await fail('La IA no pudo generar la dieta.');
+  }
+}
+
+// ── Interpretar con IA el texto de una dieta importada (PDF / Word / Excel) ──
+export async function runDietImportJob(jobId, input) {
+  const { extractDietFromTextWithAI } = await import('./claude.js');
+  const { normalizeImportedDiet } = await import('./dietImport.js');
+  const { logAiUsage } = await import('./costs.js');
+  const job = (await getJob(jobId)) || {};
+  const t0 = Date.now();
+  try {
+    const { diet, usage, model } = await extractDietFromTextWithAI({ text: input.text, fileName: input.fileName || '' });
+    const clean = normalizeImportedDiet(diet);
+    const costUsd = await logAiUsage({ endpoint: '/ai/diet/import', model, inputTokens: usage.input_tokens, outputTokens: usage.output_tokens, latencyMs: Date.now() - t0 });
+    if (!clean.weeks.length) { await saveJob(jobId, { ...job, status: 'error', error: 'No se encontró ninguna dieta en el documento.' }); return; }
+    await saveJob(jobId, { ...job, status: 'lista', diet: { ...clean, _meta: { costeUsd: Math.round(costUsd * 10000) / 10000, motor: 'ia' } } });
+  } catch (err) {
+    console.error('NUSAL: importar dieta con IA', err);
+    await saveJob(jobId, { ...job, status: 'error', error: 'La IA no pudo interpretar el documento.' });
+  }
+}
+
+export const JOB_RUNNERS = { buscar: runRecipeSearchJob, pasos: runStepsJob, dieta: runDietJob, importar: runDietImportJob };

@@ -1,9 +1,10 @@
 // ================================================================
-// NUSAL · Tareas de IA de recetas que tardan (función en segundo plano):
-//   buscar una receta en internet y adaptarla · detallar la preparación paso a paso
+// NUSAL · Tareas de IA que tardan (función en segundo plano):
+//   buscar una receta en internet y adaptarla · detallar la preparación paso a paso ·
+//   generar una dieta semanal · interpretar una dieta importada de un documento
 // Netlify la ejecuta hasta 15 minutos (el sufijo "-background" lo indica) y
-// responde 202 al momento. La lanza la API (/api/ai/recipe/search) con una firma;
-// el resultado se guarda en Netlify Blobs y la app lo consulta en /api/ai/recipe/job/:id.
+// responde 202 al momento. La lanza la API con una firma;
+// el resultado se guarda en Netlify Blobs y la app lo consulta en /api/ai/job/:id.
 // ================================================================
 export default async (req) => {
   process.env.NUSAL_SERVERLESS = '1';

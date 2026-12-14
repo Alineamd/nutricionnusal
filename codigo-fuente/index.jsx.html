@@ -196,7 +196,7 @@ const DB = {
     while(Date.now()-t0<5*60*1000){
       await new Promise(r=>setTimeout(r,3000));
       if(onTick)onTick(Math.round((Date.now()-t0)/1000));
-      let j; try{ j=await apiFetch('/ai/recipe/job/'+jobId); }catch(e){ continue; }
+      let j; try{ j=await apiFetch('/ai/job/'+jobId); }catch(e){ continue; }
       if(j.status==='error') return {error:j.error||'La IA no pudo terminar. Prueba otra vez.'};
       if(j.status==='lista') return j;
     }
@@ -345,7 +345,8 @@ const DB = {
   },
   async aiImportDiet(text, fileName) {
     if (!DB.ready) return null;
-    try { return await apiFetch('/ai/diet/import',{method:'POST',body:JSON.stringify({text:String(text).slice(0,60000),fileName:String(fileName||'').slice(0,200)})}); } catch(e){ return null; }
+    // La IA tarda más de lo que deja el servidor en una petición: se lanza y se espera el resultado
+    try { const job = await apiFetch('/ai/diet/import',{method:'POST',body:JSON.stringify({text:String(text).slice(0,60000),fileName:String(fileName||'').slice(0,200)})}); const j = await DB.waitAiJob(job.jobId); return j.error ? null : j.diet; } catch(e){ return null; }
   },
   async getHomeLayout() {
     if (!DB.ready) return null;
@@ -465,8 +466,15 @@ const DB = {
   async generateDiet(patientId, targetKcal, useAI) {
     if (DB.ready) {
       try {
-        const path = useAI ? '/ai/diet/generate' : '/ai/diet/rules';
-        const r = mapDiet(await apiFetch(path,{method:'POST',body:JSON.stringify({patientId,targetKcal})}), MT_UI);
+        let raw;
+        if (useAI) {
+          // La IA tarda más de lo que deja el servidor en una petición: se lanza y se espera el resultado
+          const job = await apiFetch('/ai/diet/generate',{method:'POST',body:JSON.stringify({...(patientId?{patientId:String(patientId)}:{}),...(targetKcal?{targetKcal}:{})})});
+          const j = await DB.waitAiJob(job.jobId);
+          if (j.error) return null;
+          raw = j.diet;
+        } else raw = await apiFetch('/ai/diet/rules',{method:'POST',body:JSON.stringify({patientId,targetKcal})});
+        const r = mapDiet(raw, MT_UI);
         if (r && r.days && !Array.isArray(r.weeks)) r.weeks = [r.days];
         return r;
       } catch(e){ return null; }
@@ -1032,6 +1040,7 @@ function AdminDietsPage({diets,mealBank,recipes,onUpdate,patients,onUpdatePatien
             {(al.length>0||ex.length>0)&&<p style={{marginTop:6}}><b style={{color:TX}}>Se evitarán:</b> {[...al,...ex.map(x=>x.a+' ('+x.f+')')].join(', ')}</p>}
           </div>})()}
         <Btn onClick={generarAuto} full color={GN} disabled={busy}><Icon n="sparkles" size={17}/>{busy?'Generando...':'Generar semana completa'}</Btn>
+        {busy&&DB.ready&&<p style={{fontSize:12,color:TM,marginTop:8,textAlign:'center'}}>La IA está preparando la dieta. Puede tardar hasta un par de minutos.</p>}
       </div>}
     </Cd>}
     <div className="pc-grid">{diets.map(diet=>{const nw=(diet.weeks&&diet.weeks.length)||1;const _dobjs=allDayObjs(diet);const dc=_dobjs.filter(d=>Object.keys(d).length>0).length;const mc=_dobjs.reduce((a,d)=>a+Object.keys(d).length,0);const assigned=patients.filter(p=>diet.assignedTo&&diet.assignedTo.includes(p.id));const pending=patients.filter(p=>(diet.draftFor||[]).includes(p.id));
