@@ -47,26 +47,29 @@ export async function deleteJob(id) {
 
 // ── El trabajo en sí: buscar recetas reales, adaptar una y pasarla por el Tribunal ──
 export async function runRecipeSearchJob(jobId, input) {
-  const { searchRecipeWithAI } = await import('./claude.js');
+  // Con GEMINI_API_KEY la búsqueda va por Gemini (gratis, solo criterios genéricos); si no, por Claude
+  const gemini = !!process.env.GEMINI_API_KEY;
+  const search = gemini ? (await import('./gemini.js')).searchRecipeWithGemini : (await import('./claude.js')).searchRecipeWithAI;
   const { tribunalRecipe, tribunalSteps } = await import('./guardrails.js');
   const { logAiUsage } = await import('./costs.js');
   const t0 = Date.now();
   const job = (await getJob(jobId)) || {};
   try {
-    const { recipe, usage, model } = await searchRecipeWithAI(input);
+    const { recipe, usage, model } = await search(input);
     const v1 = tribunalRecipe(recipe, { patient: input.patient });
     const v2 = tribunalSteps(recipe.steps, { patient: input.patient });
     const approved = v1.approved && v2.approved;
-    const costUsd = await logAiUsage({ endpoint: '/ai/recipe/search', model, inputTokens: usage.input_tokens, outputTokens: usage.output_tokens, latencyMs: Date.now() - t0, approved, webSearches: usage.web_search_requests });
+    const costUsd = await logAiUsage({ endpoint: '/ai/recipe/search', model, inputTokens: usage.input_tokens, outputTokens: usage.output_tokens, latencyMs: Date.now() - t0, approved, webSearches: gemini ? 0 : usage.web_search_requests });
     if (!approved) {
       await saveJob(jobId, { ...job, status: 'error', error: 'La receta encontrada no pasó la revisión automática (' + [...v1.violations, ...v2.violations].join('; ') + '). Prueba otra vez o cambia la búsqueda.' });
       return;
     }
-    await saveJob(jobId, { ...job, status: 'lista', recipe, _meta: { costeUsd: Math.round(costUsd * 10000) / 10000, busquedas: usage.web_search_requests } });
+    await saveJob(jobId, { ...job, status: 'lista', recipe, _meta: { costeUsd: Math.round(costUsd * 10000) / 10000, busquedas: usage.web_search_requests, ia: gemini ? 'gemini' : 'claude' } });
   } catch (err) {
     console.error('NUSAL: búsqueda de receta', err);
     await logAiUsage({ endpoint: '/ai/recipe/search', model: 'error', inputTokens: 0, outputTokens: 0, latencyMs: Date.now() - t0, approved: false });
-    await saveJob(jobId, { ...job, status: 'error', error: 'La IA no pudo buscar la receta. Prueba otra vez.' });
+    const cupo = /cupo gratuito/.test(err?.message || '');
+    await saveJob(jobId, { ...job, status: 'error', error: cupo ? err.message : 'La IA no pudo buscar la receta. Prueba otra vez.' });
   }
 }
 

@@ -15,6 +15,10 @@ function ageFrom(birthDate) {
 async function requireAI(req, reply) {
   if (!process.env.ANTHROPIC_API_KEY) return reply.code(503).send({ error: 'La IA no está configurada en el servidor.', ia: false });
 }
+// Buscar recetas en internet funciona con Gemini (gratis) o con Claude
+async function requireSearchAI(req, reply) {
+  if (!process.env.GEMINI_API_KEY && !process.env.ANTHROPIC_API_KEY) return reply.code(503).send({ error: 'La IA no está configurada en el servidor.', ia: false });
+}
 
 // Lanza una tarea larga de IA: en Netlify, en la función en segundo plano; en un servidor propio, en el mismo proceso
 async function startJob(fastify, req, reply, kind, input) {
@@ -96,7 +100,7 @@ export default async function aiRoutes(fastify) {
   // ── Buscar recetas reales en internet y adaptar una (tarda: se hace en segundo plano) ──
   // 1) POST /ai/recipe/search → { jobId }   2) GET /ai/recipe/job/:id hasta que status = lista | error
   fastify.post('/ai/recipe/search', {
-    preHandler: [fastify.requireStaff, requireAI],
+    preHandler: [fastify.requireStaff, requireSearchAI],
     schema: { body: { type: 'object', required: ['query'], additionalProperties: false, properties: {
       query: { type: 'string', minLength: 2, maxLength: 120 },
       needs: { type: 'string', maxLength: 400 },

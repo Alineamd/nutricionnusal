@@ -18,6 +18,8 @@ const PRICING = {
 };
 
 export function estimateCost(model, inputTokens, outputTokens) {
+  // Gemini se usa en su capa gratuita (solo para buscar recetas en internet)
+  if (String(model || '').startsWith('gemini')) return 0;
   const p = PRICING[model] || PRICING.default;
   return (inputTokens / 1e6) * p.in + (outputTokens / 1e6) * p.out;
 }

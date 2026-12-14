@@ -36,7 +36,7 @@ async function callClaude(systemPrompt, userPrompt, maxTokens = 4000) {
 }
 
 // Extrae el primer bloque JSON de una respuesta (por si viene con texto alrededor)
-function extractJson(text) {
+export function extractJson(text) {
   const clean = text.replace(/```json/gi, '').replace(/```/g, '').trim();
   const start = clean.indexOf('{');
   const end = clean.lastIndexOf('}');
@@ -120,9 +120,9 @@ const WEB_SEARCH_TOOL = {
   user_location: { type: 'approximate', country: 'ES', timezone: 'Europe/Madrid' },
 };
 
-export async function searchRecipeWithAI({ query, needs = '', patient = null, targetKcal = null }) {
-  const key = process.env.ANTHROPIC_API_KEY;
-  if (!key) throw new Error('Falta ANTHROPIC_API_KEY en las variables de entorno.');
+// Instrucciones para buscar y adaptar una receta real. Las usan Claude y Gemini.
+// Solo llevan criterios genéricos (alergias, gustos, tipo de dieta, objetivo), nunca quién es la paciente.
+export function recipeSearchPrompt({ query, needs = '', patient = null, targetKcal = null }) {
   const system = `Eres una chef nutricionista de una consulta de nutrición en España.
 Buscas en internet recetas REALES publicadas en webs de cocina fiables (preferentemente en español) y adaptas la que mejor encaje a lo que necesita la paciente.
 No inventas la receta desde cero: partes de una receta concreta que hayas encontrado y dices cuál es.
@@ -154,6 +154,13 @@ Devuelve este JSON exacto:
   "adaptaciones": ["qué has cambiado respecto a la original y por qué, en frases cortas"]
 }`;
 
+  return { system, user };
+}
+
+export async function searchRecipeWithAI({ query, needs = '', patient = null, targetKcal = null }) {
+  const key = process.env.ANTHROPIC_API_KEY;
+  if (!key) throw new Error('Falta ANTHROPIC_API_KEY en las variables de entorno.');
+  const { system, user } = recipeSearchPrompt({ query, needs, patient, targetKcal });
   const messages = [{ role: 'user', content: user }];
   const usage = { input_tokens: 0, output_tokens: 0, web_search_requests: 0 };
   const found = new Map();
