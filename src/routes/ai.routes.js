@@ -1,7 +1,8 @@
 import { prisma } from '../db.js';
 import { calcTargetKcal, generateWeeklyDiet } from '../services/dietEngine.js';
-import { generateDietWithAI, generateRecipeWithAI, extractDietFromTextWithAI } from '../services/claude.js';
-import { tribunalDiet, tribunalRecipe } from '../services/guardrails.js';
+import { generateRecipeWithAI } from '../services/claude.js';
+import { tribunalRecipe } from '../services/guardrails.js';
+import { newJobId, saveJob, getJob, jobSignature, JOB_RUNNERS } from '../services/aiJobs.js';
 import { logAiUsage } from '../services/costs.js';
 
 function ageFrom(birthDate) {
@@ -10,31 +11,36 @@ function ageFrom(birthDate) {
 }
 
 
-const IMP_DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
-const IMP_MEALS = ['Desayuno', 'Media mañana', 'Comida', 'Merienda', 'Cena'];
-// Deja solo días/comidas válidos y tipos seguros (la IA nunca escribe fuera del esquema)
-function normalizeImportedDiet(raw) {
-  const weeks = Array.isArray(raw?.weeks) ? raw.weeks.slice(0, 8) : [];
-  const out = weeks.map((w) => {
-    const days = {};
-    IMP_DAYS.forEach((d) => {
-      days[d] = {};
-      IMP_MEALS.forEach((m) => {
-        const x = w && w[d] && w[d][m];
-        if (!x || typeof x.name !== 'string' || !x.name.trim()) return;
-        const cal = Number.isFinite(Number(x.cal)) && Number(x.cal) > 0 && Number(x.cal) < 3000 ? Math.round(Number(x.cal)) : 0;
-        const ingredients = Array.isArray(x.ingredients) ? x.ingredients.filter((i) => typeof i === 'string').map((i) => i.trim().slice(0, 60)).filter(Boolean).slice(0, 12) : [];
-        days[d][m] = { name: x.name.trim().slice(0, 200), cal, ingredients };
-      });
-    });
-    return days;
-  }).filter((w) => Object.values(w).some((d) => Object.keys(d).length));
-  return { name: typeof raw?.name === 'string' ? raw.name.trim().slice(0, 120) : '', weeks: out };
-}
-
 // Sin clave de IA no se intenta nada (la app usa entonces su motor propio); así no se registran errores como coste
 async function requireAI(req, reply) {
   if (!process.env.ANTHROPIC_API_KEY) return reply.code(503).send({ error: 'La IA no está configurada en el servidor.', ia: false });
+}
+// Buscar recetas en internet funciona con Gemini (gratis) o con Claude
+async function requireSearchAI(req, reply) {
+  if (!process.env.GEMINI_API_KEY && !process.env.ANTHROPIC_API_KEY) return reply.code(503).send({ error: 'La IA no está configurada en el servidor.', ia: false });
+}
+
+// Lanza una tarea larga de IA: en Netlify, en la función en segundo plano; en un servidor propio, en el mismo proceso
+async function startJob(fastify, req, reply, kind, input) {
+  const jobId = newJobId();
+  await saveJob(jobId, { kind, status: 'buscando', userId: req.user.id, createdAt: Date.now() });
+  if (process.env.NUSAL_SERVERLESS === '1') {
+    const base = process.env.URL || process.env.DEPLOY_PRIME_URL;
+    try {
+      const r = await fetch(base + '/.netlify/functions/ia-background', {
+        method: 'POST', headers: { 'content-type': 'application/json', 'x-nusal-firma': jobSignature(jobId) },
+        body: JSON.stringify({ jobId, input }),
+      });
+      if (r.status !== 202 && !r.ok) throw new Error('HTTP ' + r.status);
+    } catch (err) {
+      fastify.log.error(err);
+      await saveJob(jobId, { kind, status: 'error', userId: req.user.id, error: 'No se pudo iniciar la tarea.' });
+      return reply.code(502).send({ error: 'No se pudo iniciar la IA. Prueba otra vez.' });
+    }
+  } else {
+    JOB_RUNNERS[kind](jobId, input); // sin esperar
+  }
+  return reply.code(202).send({ jobId });
 }
 
 export default async function aiRoutes(fastify) {
@@ -57,44 +63,14 @@ export default async function aiRoutes(fastify) {
     return generateWeeklyDiet({ mealBank, patient: { allergies: patient?.allergies || [], dislikes: patient?.dislikes || [] }, targetKcal: kcal });
   });
 
-  // ── Dieta con IA: Tribunal + coste + 1 reintento si es condenada ──
+  // ── Dieta con IA (tarda: en segundo plano → { jobId }). Tribunal + coste + 1 reintento en aiJobs.js ──
   fastify.post('/ai/diet/generate', {
     preHandler: [fastify.requireStaff, requireAI],
     schema: { body: { type: 'object', properties: {
       patientId: { type: 'string', maxLength: 64 },
       targetKcal: { type: 'integer', minimum: 800, maximum: 5000 },
     }, additionalProperties: false } },
-  }, async (req, reply) => {
-    const { patientId, targetKcal } = req.body || {};
-    const patient = patientId ? await prisma.patient.findUnique({ where: { id: patientId } }) : {};
-    const mealBank = await prisma.mealBank.findMany();
-    let kcal = targetKcal;
-    if (!kcal && patient?.currentWeight && patient?.heightCm) {
-      kcal = calcTargetKcal({ sex: patient.sex || 'F', weightKg: patient.currentWeight, heightCm: patient.heightCm, age: ageFrom(patient.birthDate), activityLevel: patient.activityLevel || 1.2, goal: patient.goal || 'perder' });
-    }
-    kcal = kcal || 2000;
-
-    const MAX_TRIES = 2;
-    let lastVerdict = null;
-    for (let i = 1; i <= MAX_TRIES; i++) {
-      const t0 = Date.now();
-      try {
-        const { diet, usage, model } = await generateDietWithAI({ patient: patient || {}, targetKcal: kcal, mealBank });
-        const verdict = tribunalDiet(diet, { targetKcal: kcal, patient });
-        const costUsd = await logAiUsage({ endpoint: '/ai/diet/generate', model, inputTokens: usage.input_tokens, outputTokens: usage.output_tokens, latencyMs: Date.now() - t0, approved: verdict.approved });
-        if (verdict.approved) {
-          return { targetKcal: kcal, ...diet, _meta: { costeUsd: Math.round(costUsd * 10000) / 10000, intento: i, tribunal: 'aprobada' } };
-        }
-        lastVerdict = verdict;
-        fastify.log.warn({ verdict }, `Tribunal condenó la dieta (intento ${i})`);
-      } catch (err) {
-        fastify.log.error(err);
-        await logAiUsage({ endpoint: '/ai/diet/generate', model: 'error', inputTokens: 0, outputTokens: 0, latencyMs: Date.now() - t0, approved: false });
-        if (i === MAX_TRIES) return reply.code(502).send({ error: 'La IA no pudo generar la dieta.', detail: err.message });
-      }
-    }
-    return reply.code(422).send({ error: 'El Tribunal de Guardrails rechazó la dieta generada.', juez: lastVerdict?.judge, violaciones: lastVerdict?.violations });
-  });
+  }, async (req, reply) => startJob(fastify, req, reply, 'dieta', { patientId: req.body?.patientId || null, targetKcal: req.body?.targetKcal || null }));
 
   // ── Receta con IA: Tribunal + coste ──
   fastify.post('/ai/recipe/generate', {
@@ -121,24 +97,57 @@ export default async function aiRoutes(fastify) {
     }
   });
 
-  // ── Importar una dieta desde el texto de un PDF / Word / Excel ──
+  // ── Buscar recetas reales en internet y adaptar una (tarda: se hace en segundo plano) ──
+  // 1) POST /ai/recipe/search → { jobId }   2) GET /ai/recipe/job/:id hasta que status = lista | error
+  fastify.post('/ai/recipe/search', {
+    preHandler: [fastify.requireStaff, requireSearchAI],
+    schema: { body: { type: 'object', required: ['query'], additionalProperties: false, properties: {
+      query: { type: 'string', minLength: 2, maxLength: 120 },
+      needs: { type: 'string', maxLength: 400 },
+      patientId: { type: 'string', maxLength: 64 },
+      targetKcal: { type: 'integer', minimum: 100, maximum: 2000 },
+    } } },
+  }, async (req, reply) => {
+    const { query, needs, patientId, targetKcal } = req.body;
+    const p = patientId ? await prisma.patient.findUnique({ where: { id: patientId } }) : null;
+    // A la IA solo le llegan las restricciones, nunca datos que identifiquen a la paciente
+    const patient = p ? { allergies: p.allergies || [], dislikes: p.dislikes || [], dietType: p.dietType || null, goal: p.goal || null } : null;
+    const input = { query, needs: needs || '', patient, targetKcal: targetKcal || null };
+    return startJob(fastify, req, reply, 'buscar', input);
+  });
+
+  const jobRoute = {
+    preHandler: [fastify.requireStaff],
+    schema: { params: { type: 'object', required: ['id'], properties: { id: { type: 'string', pattern: '^[0-9a-f-]{36}$' } } } },
+    handler: async (req, reply) => {
+    const job = await getJob(req.params.id);
+    if (!job || job.userId !== req.user.id) return reply.code(404).send({ error: 'Tarea no encontrada.' });
+    const { userId, ...rest } = job;
+    return rest;
+    },
+  };
+  // Estado de una tarea de IA en segundo plano (solo la ve quien la lanzó)
+  fastify.get('/ai/job/:id', jobRoute);
+  fastify.get('/ai/recipe/job/:id', jobRoute);
+
+  // ── Detallar la preparación paso a paso (la médico la revisa antes de guardar). Tarea en segundo plano: → { jobId } ──
+  fastify.post('/ai/recipe/steps', {
+    preHandler: [fastify.requireStaff, requireAI],
+    schema: { body: { type: 'object', required: ['name'], additionalProperties: false, properties: {
+      name: { type: 'string', minLength: 2, maxLength: 150 },
+      ingredients: { type: 'array', maxItems: 80, items: { type: 'string', maxLength: 300 } },
+      servings: { type: ['number', 'string', 'null'] },
+      time: { type: ['string', 'null'], maxLength: 40 },
+      steps: { type: 'array', maxItems: 60, items: { anyOf: [{ type: 'string', maxLength: 2000 }, { type: 'object' }] } },
+    } } },
+  }, async (req, reply) => startJob(fastify, req, reply, 'pasos', req.body));
+
+  // ── Importar una dieta desde el texto de un PDF / Word / Excel (en segundo plano → { jobId }) ──
   fastify.post('/ai/diet/import', {
     preHandler: [fastify.requireStaff, requireAI],
     schema: { body: { type: 'object', required: ['text'], properties: {
       text: { type: 'string', minLength: 20, maxLength: 60000 },
       fileName: { type: 'string', maxLength: 200 },
     }, additionalProperties: false } },
-  }, async (req, reply) => {
-    const t0 = Date.now();
-    try {
-      const { diet, usage, model } = await extractDietFromTextWithAI({ text: req.body.text, fileName: req.body.fileName || '' });
-      const clean = normalizeImportedDiet(diet);
-      const costUsd = await logAiUsage({ endpoint: '/ai/diet/import', model, inputTokens: usage.input_tokens, outputTokens: usage.output_tokens, latencyMs: Date.now() - t0 });
-      if (!clean.weeks.length) return reply.code(422).send({ error: 'No se encontró ninguna dieta en el documento.' });
-      return { ...clean, _meta: { costeUsd: Math.round(costUsd * 10000) / 10000, motor: 'ia' } };
-    } catch (err) {
-      fastify.log.error(err);
-      return reply.code(502).send({ error: 'La IA no pudo interpretar el documento.' });
-    }
-  });
+  }, async (req, reply) => startJob(fastify, req, reply, 'importar', { text: req.body.text, fileName: req.body.fileName || '' }));
 }

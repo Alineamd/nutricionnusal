@@ -18,13 +18,16 @@ const PRICING = {
 };
 
 export function estimateCost(model, inputTokens, outputTokens) {
+  // Gemini se usa en su capa gratuita (solo para buscar recetas en internet)
+  if (String(model || '').startsWith('gemini')) return 0;
   const p = PRICING[model] || PRICING.default;
   return (inputTokens / 1e6) * p.in + (outputTokens / 1e6) * p.out;
 }
 
 // Registra una llamada de IA (no lanza si falla la BD: el coste no debe tumbar la app)
-export async function logAiUsage({ endpoint, model, inputTokens, outputTokens, latencyMs, approved }) {
-  const costUsd = estimateCost(model, inputTokens || 0, outputTokens || 0);
+// webSearches: búsquedas web de la IA (10 USD cada 1.000 búsquedas)
+export async function logAiUsage({ endpoint, model, inputTokens, outputTokens, latencyMs, approved, webSearches = 0 }) {
+  const costUsd = estimateCost(model, inputTokens || 0, outputTokens || 0) + (webSearches || 0) * 0.01;
   try {
     await prisma.aiUsage.create({
       data: {

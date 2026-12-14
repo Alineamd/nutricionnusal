@@ -100,3 +100,22 @@ export function tribunalRecipe(recipe, { patient } = {}) {
   }
   return v.length ? { approved: false, violations: v } : { approved: true, violations: [] };
 }
+
+// ── Juez de la preparación paso a paso (IA) ──
+// Comprueba que la IA devuelve pasos de verdad (ni uno ni cincuenta, ni frases vacías)
+// y que no mete fritos ni ingredientes que el paciente no puede tomar.
+export function tribunalSteps(steps, { patient } = {}) {
+  const v = [];
+  if (!Array.isArray(steps)) return { approved: false, violations: ['La preparación no es una lista de pasos'] };
+  if (steps.length < 3) v.push(`Muy pocos pasos (${steps.length})`);
+  if (steps.length > 25) v.push(`Demasiados pasos (${steps.length})`);
+  const texts = steps.map((s) => (typeof s === 'string' ? s : s?.texto || '').trim());
+  if (texts.some((t) => t.length < 8)) v.push('Hay pasos vacíos o sin explicación');
+  if (texts.some((t) => t.length > 600)) v.push('Hay pasos demasiado largos');
+  const all = texts.join(' ').toLowerCase();
+  if (/\b(fr[ií]e|fre[ií]r|fritura|frit[oa]s?\b|reboz)/.test(all.replace(/sin fre[ií]r/g, ''))) v.push('Incluye fritos o rebozados');
+  const banned = [...(patient?.allergies || []), ...(patient?.dislikes || [])].map((s) => String(s).toLowerCase().trim()).filter(Boolean);
+  const hit = banned.find((b) => all.includes(b));
+  if (hit) v.push(`Menciona una restricción del paciente: "${hit}"`);
+  return v.length ? { approved: false, violations: v } : { approved: true, violations: [] };
+}
