@@ -1,0 +1,98 @@
+/* =====================================================================
+   ALINEA Studio · tokens de diseño
+   Idea: "todo en su línea". Guías finas, tinta y papel, y un único
+   acento lima que solo aparece sobre tinta (marca, navegación activa,
+   visto bueno). Los colores de estado nunca compiten con la marca.
+   [NECESITO: logo y colores oficiales de ALINEA] → cambiar aquí.
+   ===================================================================== */
+:root {
+  /* Tinta y papel */
+  --ink: #15171c;
+  --ink-2: #22252d;
+  --ink-3: #31353f;
+  --ink-text: #e9e7e1;
+  --ink-text-2: #a9acb4;
+  --paper: #f4f2ed;
+  --surface: #ffffff;
+  --surface-2: #faf9f6;
+  --surface-3: #efece5;
+  --rule: #e2ded5;
+  --rule-strong: #cdc7ba;
+
+  /* Texto */
+  --text: #15171c;
+  --text-2: #464a53;
+  --text-3: #5d6169;
+
+  /* Marca */
+  --lima: #d2f24a;
+  --lima-soft: #eef9c4;
+  --lima-ink: #1c2400;
+  --focus: #2f62d8;
+
+  /* Estados (texto / fondo / punto) */
+  --st-idea: #4e535c;
+  --st-idea-bg: #eceae4;
+  --st-idea-dot: #8b9099;
+  --st-produccion: #1f4fb8;
+  --st-produccion-bg: #e5ecfc;
+  --st-produccion-dot: #2f62d8;
+  --st-revision: #8a5500;
+  --st-revision-bg: #fbefd5;
+  --st-revision-dot: #e0a21b;
+  --st-cambios: #b42318;
+  --st-cambios-bg: #fde8e6;
+  --st-cambios-dot: #e5484d;
+  --st-aprobado: #17704a;
+  --st-aprobado-bg: #ddf2e7;
+  --st-aprobado-dot: #1f9e6a;
+  --st-publicado: #4b3bb0;
+  --st-publicado-bg: #ece8fb;
+  --st-publicado-dot: #6e56cf;
+
+  --danger: #b42318;
+  --danger-bg: #fde8e6;
+  --ok: #17704a;
+  --warn: #8a5500;
+  --warn-bg: #fbefd5;
+
+  /* Tipografía (alojada en la propia app) */
+  --font-display: 'Bricolage Grotesque Variable', 'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif;
+  --font-ui: 'IBM Plex Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+
+  --fs-11: 0.6875rem;
+  --fs-12: 0.75rem;
+  --fs-13: 0.8125rem;
+  --fs-14: 0.875rem;
+  --fs-15: 0.9375rem;
+  --fs-16: 1rem;
+  --fs-18: 1.125rem;
+  --fs-22: 1.375rem;
+  --fs-28: 1.75rem;
+  --fs-36: 2.25rem;
+
+  /* Espacio (base 4) */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-8: 32px;
+  --s-10: 40px;
+  --s-14: 56px;
+
+  /* Forma */
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 14px;
+  --r-pill: 999px;
+  --shadow-1: 0 1px 0 rgb(21 23 28 / 0.04), 0 1px 3px rgb(21 23 28 / 0.06);
+  --shadow-2: 0 2px 4px rgb(21 23 28 / 0.05), 0 8px 24px rgb(21 23 28 / 0.1);
+  --shadow-3: 0 12px 48px rgb(21 23 28 / 0.22);
+
+  --sidebar-w: 252px;
+  --topbar-h: 56px;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
