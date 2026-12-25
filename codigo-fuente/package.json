@@ -1,0 +1,20 @@
+{
+  "name": "nusal-compilacion-app",
+  "private": true,
+  "description": "Herramientas y librerías para compilar la app (build_prod.py). El servidor y Netlify no las usan.",
+  "scripts": {
+    "build": "python3 build_prod.py"
+  },
+  "devDependencies": {
+    "@babel/core": "8.1.9",
+    "@babel/preset-react": "8.1.5",
+    "exceljs": "4.4.0",
+    "mammoth": "1.13.0",
+    "pdfjs-dist": "3.11.174",
+    "prop-types": "15.8.1",
+    "react": "18.2.0",
+    "react-dom": "18.2.0",
+    "recharts": "2.12.7",
+    "terser": "5.51.4"
+  }
+}

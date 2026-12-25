@@ -8,14 +8,20 @@ Variables opcionales:
   NUSAL_SRC  carpeta con index.html (JSX), manifest.json, sw.js e iconos (por defecto, la de este script;
              si solo existe index.jsx.html se usa ese)
   NUSAL_NM   node_modules con @babel/core, @babel/preset-react, terser y las librerías de /vendor
+             (por defecto, el de esta carpeta: se instala con «npm ci --ignore-scripts» aquí dentro)
 """
 import sys, os, json, shutil, subprocess, hashlib, re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.environ.get('NUSAL_SRC', HERE)
-NM = os.environ.get('NUSAL_NM', os.path.join(os.path.dirname(HERE), 'node_modules'))
+NM = os.environ.get('NUSAL_NM', os.path.join(HERE, 'node_modules'))
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(HERE), 'public')
 TEST_CONFIG = json.loads(sys.argv[2]) if len(sys.argv) > 2 else None
+
+# Antes de borrar la salida anterior: comprobar que se puede compilar
+from PIL import Image
+if not os.path.isdir(os.path.join(NM, '@babel', 'core')):
+    sys.exit(f'Faltan las herramientas de compilación en {NM}. Ejecuta: cd codigo-fuente && npm ci --ignore-scripts')
 
 shutil.rmtree(OUT, ignore_errors=True); os.makedirs(OUT + '/vendor'); os.makedirs(OUT + '/assets')
 html = open(SRC + '/index.html' if os.path.exists(SRC + '/index.html') else SRC + '/index.jsx.html').read()
@@ -117,7 +123,6 @@ open(OUT + '/robots.txt', 'w').write('# App privada con datos de salud: no debe 
 man = json.load(open(SRC + '/manifest.json'))
 man.update({"description": "Tu espacio de nutrición y salud", "background_color": "#F2F2F7", "orientation": "any"})
 json.dump(man, open(OUT + '/manifest.json', 'w'), ensure_ascii=False, indent=2)
-from PIL import Image
 for ic in ['icon-192.png', 'icon-512.png']:
     im = Image.open(SRC + '/' + ic).convert('RGBA'); im.save(OUT + '/' + ic, optimize=True)
 shutil.copy(SRC + '/sw.js', OUT + '/sw.js')
