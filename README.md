@@ -16,6 +16,16 @@ Doctora y pacientes ──▶ https://nusal-app.netlify.app ──▶ /api/* (fu
 | `prisma/schema.prisma` | Tablas de la base de datos |
 | `codigo-fuente/` | Código fuente de la app (solo para futuras modificaciones) |
 
+Para regenerar `public/` después de cambiar `codigo-fuente/index.jsx.html` (hace falta Node 22, Python 3 y Pillow: `pip install pillow`):
+
+```
+cd codigo-fuente
+npm ci --ignore-scripts
+npm run build
+```
+
+Ojo: la compilación rehace `public/` entera, incluido `config.js`. Si has rellenado ahí los datos de la clínica, vuelve a ponerlos.
+
 En cada despliegue, Netlify crea o actualiza las tablas en Supabase (en un esquema propio, `nusal`, que la API pública de Supabase no expone), activa el blindaje RLS y crea los datos iniciales. No hay que tocar nada en Supabase.
 
 ---
