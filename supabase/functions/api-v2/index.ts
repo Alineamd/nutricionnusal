@@ -46,7 +46,7 @@ const MODULOS: Record<string, any> = {
 const g = globalThis as any;
 // Buzón que envía los correos. Su contraseña no va aquí: se guarda desde la app (Gestión > Correo) en Supabase Vault.
 // Supabase bloquea los puertos 25 y 587: hay que usar el 465, cifrado desde el principio.
-const CORREO = { SMTP_HOST: "smtp.buzondecorreo.com", SMTP_PORT: "465", SMTP_SECURE: "true", SMTP_USER: "info@alineamd.es", MAIL_FROM: "NUSAL <info@alineamd.es>" };
+const CORREO = { SMTP_HOST: "smtp.buzondecorreo.com", SMTP_PORT: "465", SMTP_SECURE: "true", SMTP_USER: "nusal@nutricionnusal.es", MAIL_FROM: "NUSAL <nusal@nutricionnusal.es>" };
 g.__nusalEnv = { ...CORREO, ...Deno.env.toObject(), CORS_ORIGIN: ORIGEN_WEB };
 delete g.__nusalEnv.SMTP_PASS; // solo cuenta la contraseña guardada desde la app, que se comprueba antes de guardarla
 // Opcionales: sin ellos no hay IA. Solo se anotan los nombres, nunca los valores.

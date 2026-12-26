@@ -6,7 +6,7 @@
 
 Las claves no están aquí: la conexión la pone Supabase y la clave maestra está en Supabase Vault.
 
-El correo sale de info@alineamd.es (smtp.buzondecorreo.com, puerto 465). Su contraseña se escribe en la app, en Gestión > Correo (cuenta de administración), y se guarda en Vault como `nusal_smtp_pass`.
+El correo sale de nusal@nutricionnusal.es (smtp.buzondecorreo.com, puerto 465). Su contraseña se escribe en la app, en Gestión > Correo (cuenta de administración), y se guarda en Vault como `nusal_smtp_pass`.
 
 ## Publicar una versión nueva
 
