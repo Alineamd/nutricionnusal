@@ -4,6 +4,7 @@ import { generateRecipeWithAI } from '../services/claude.js';
 import { tribunalRecipe } from '../services/guardrails.js';
 import { newJobId, saveJob, getJob, jobSignature, JOB_RUNNERS } from '../services/aiJobs.js';
 import { logAiUsage } from '../services/costs.js';
+import { onSupabase } from '../services/supabaseStorage.js';
 
 function ageFrom(birthDate) {
   if (!birthDate) return 40;
@@ -24,7 +25,10 @@ async function requireSearchAI(req, reply) {
 async function startJob(fastify, req, reply, kind, input) {
   const jobId = newJobId();
   await saveJob(jobId, { kind, status: 'buscando', userId: req.user.id, createdAt: Date.now() });
-  if (process.env.NUSAL_SERVERLESS === '1') {
+  if (onSupabase()) {
+    // La función responde ya y Supabase la mantiene viva hasta que termine la tarea
+    globalThis.EdgeRuntime.waitUntil(JOB_RUNNERS[kind](jobId, input));
+  } else if (process.env.NUSAL_SERVERLESS === '1') {
     const base = process.env.URL || process.env.DEPLOY_PRIME_URL;
     try {
       const r = await fetch(base + '/.netlify/functions/ia-background', {

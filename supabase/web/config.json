@@ -1,0 +1,3 @@
+{"produccion": true, "apiUrl": "https://kyxledmgcnvzmkubrgjk.supabase.co/functions/v1/api-v2",
+ "clinica": {"titular": "", "nif": "", "direccion": "", "email": "", "telefono": "", "whatsapp": "", "registroSanitario": "", "colegiado": "",
+ "proveedores": "Netlify, Inc. (alojamiento de la web de la app; EE. UU., con las garantías del RGPD para transferencias internacionales) y Supabase (servidor de la app y base de datos, región UE – París)"}}

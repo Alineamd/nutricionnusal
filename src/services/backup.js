@@ -5,6 +5,7 @@
 // - Dónde se guardan:
 //     · En Netlify: Netlify Blobs, región UE (Frankfurt), almacén privado "nusal-copias".
 //       Así la copia está en un proveedor distinto de la base de datos (Supabase).
+//     · En Supabase: almacén privado "nusal-copias" de Supabase Storage (UE, París).
 //     · En un servidor propio: carpeta BACKUP_DIR.
 // ================================================================
 import fs from 'fs';
@@ -12,6 +13,7 @@ import path from 'path';
 import zlib from 'zlib';
 import crypto from 'crypto';
 import { prisma } from '../db.js';
+import { onSupabase, getStore as supabaseStore } from './supabaseStorage.js';
 import { purgeExpiredRecords } from '../routes/gdpr.routes.js';
 
 export const BACKUP_DIR = process.env.BACKUP_DIR || '/data/backups';
@@ -51,9 +53,11 @@ function stamp() {
 const NAME_RE = /^nusal-\d{8}-\d{6}\.json\.gz(\.enc)?$/;
 const useBlobs = () => process.env.NUSAL_SERVERLESS === '1' || process.env.BACKUP_STORE === 'blobs';
 export function backupLocation() {
+  if (onSupabase()) return 'Supabase Storage · UE (París)';
   return useBlobs() ? 'Netlify Blobs · UE (Frankfurt)' : BACKUP_DIR;
 }
 async function blobStore() {
+  if (onSupabase()) return supabaseStore();
   const { getStore } = await import('@netlify/blobs');
   // La región se indica en CADA llamada: si no, Netlify usaría EE. UU. y no vería las copias
   return getStore({ name: 'nusal-copias', region: process.env.BACKUP_BLOBS_REGION || 'eu-central-1', consistency: 'strong' });
@@ -69,7 +73,7 @@ export async function listBackups() {
     const store = await blobStore();
     const { blobs } = await store.list();
     const items = await Promise.all(blobs.filter((b) => NAME_RE.test(b.key)).map(async (b) => {
-      const meta = await store.getMetadata(b.key).catch(() => null);
+      const meta = b.metadata ? b : await store.getMetadata(b.key).catch(() => null);
       const md = (meta && meta.metadata) || {};
       return { name: b.key, size: Number(md.size) || 0, createdAt: md.createdAt ? new Date(md.createdAt) : dateFromName(b.key), encrypted: b.key.endsWith('.enc') };
     }));
@@ -133,6 +137,8 @@ export async function runMaintenance(log = console, { force = false } = {}) {
   catch (e) { log.error && log.error('Purga fallida: ' + e.message); }
   try { const { cleanupRateLimits } = await import('../plugins/security.js'); out.limites = await cleanupRateLimits(); }
   catch (e) { log.error && log.error('Limpieza de límites fallida: ' + e.message); }
+  try { const { cleanupJobs } = await import('./aiJobs.js'); await cleanupJobs(); }
+  catch (e) { log.error && log.error('Limpieza de tareas de IA fallida: ' + e.message); }
   return out;
 }
 

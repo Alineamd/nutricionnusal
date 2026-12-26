@@ -100,6 +100,9 @@ open(OUT + '/config.js', 'w').write(
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
        "font-src 'self'; connect-src 'self' https://world.openfoodfacts.org; worker-src 'self' blob:; manifest-src 'self'; "
        "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; upgrade-insecure-requests")
+# Si el servidor está en otro dominio (función de Supabase), la app necesita permiso para llamarlo
+api = re.match(r'https://[^/]+', cfg.get('apiUrl', ''))
+if api: CSP = CSP.replace("connect-src 'self'", "connect-src 'self' " + api.group(0))
 if TEST_CONFIG: open(OUT + '/_headers_csp.txt', 'w').write(CSP)  # solo para las pruebas locales
 # Mismas reglas en formato estándar (_headers/_redirects): válidas en Netlify y en Cloudflare Pages
 open(OUT + '/_headers', 'w').write('/*\n' + ''.join(f'  {k}: {v}\n' for k, v in [

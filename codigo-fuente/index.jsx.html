@@ -1316,18 +1316,37 @@ function CartEditor({patient, patDiet, onUp}) {
   </div>;
 }
 
+// Dieta completa en modo lectura, para repasarla con el paciente en la cita. Si está preparada, se envía desde el final.
+function DietPreview({diet,patient,prepared,onSend,onClose}){
+  const weeks=dietWeeks(diet);const [wk,setWk]=useState(0);const [busy,setBusy]=useState(false);
+  const week=weeks[wk]||{};const days=WEEK_DAYS.filter(d=>week[d]&&MEAL_TYPES.some(t=>week[d][t]));
+  async function send(){if(busy)return;setBusy(true);try{await onSend(patient.id)}finally{setBusy(false)}}
+  return <div className="pc-sheet-bg" onClick={onClose} style={{position:'fixed',inset:0,background:'rgba(0,0,0,.35)',zIndex:200,display:'flex',alignItems:'flex-end',justifyContent:'center'}}>
+    <div className="pc-sheet anim" role="dialog" aria-label={'Dieta '+diet.name} onClick={e=>e.stopPropagation()} style={{background:'#F2F2F7',borderRadius:'22px 22px 0 0',width:'100%',maxWidth:560,maxHeight:'92vh',overflowY:'auto',padding:'16px 16px calc(24px + env(safe-area-inset-bottom))'}}>
+      <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:12,marginBottom:14}}><div><h3 className="sf" style={{fontSize:20,color:TX}}>{diet.name}</h3><p style={{fontSize:12.5,color:TS,marginTop:3}}>{prepared?patient.nm+' aún no la ve':'La que ve ahora '+patient.nm}</p></div><button onClick={onClose} aria-label="Cerrar" className="press" style={{width:32,height:32,flex:'0 0 auto',borderRadius:'50%',background:'rgba(118,118,128,.16)',border:'none',color:TS,fontWeight:700}}>✕</button></div>
+      {weeks.length>1&&<div className="noscroll" style={{display:'flex',gap:6,overflowX:'auto',marginBottom:12}}>{weeks.map((_,i)=><button key={i} onClick={()=>setWk(i)} className="press" style={{flex:'0 0 auto',padding:'8px 14px',borderRadius:10,border:'none',fontSize:12.5,fontWeight:700,fontFamily:'inherit',background:wk===i?P:'#fff',color:wk===i?'#fff':TX}}>Semana {i+1}</button>)}</div>}
+      {days.length===0&&<p style={{fontSize:13,color:TS,textAlign:'center',padding:24}}>Esta semana no tiene comidas.</p>}
+      {days.map(d=>{const ms=MEAL_TYPES.filter(t=>week[d][t]);const tot=ms.reduce((a,t)=>a+(week[d][t].cal||0),0);return <Cd key={d} style={{marginBottom:10,padding:14}}>
+        <div style={{display:'flex',justifyContent:'space-between',marginBottom:8}}><p style={{fontSize:14,fontWeight:800,color:P}}>{d}</p>{tot>0&&<p style={{fontSize:12,fontWeight:700,color:TS}}>{tot} kcal</p>}</div>
+        {ms.map(t=>{const m=week[d][t];const ing=(m.ingredients||[]).map(ingText).filter(Boolean).join(', ');return <div key={t} style={{padding:'7px 0',borderTop:'1px solid '+BD}}><p style={{fontSize:11,fontWeight:700,color:OD}}>{t}</p><p style={{fontSize:14,fontWeight:600}}>{m.name}</p>{ing&&<p style={{fontSize:12.5,color:TS,marginTop:2,lineHeight:1.4}}>{ing}</p>}</div>})}
+      </Cd>})}
+      {prepared&&onSend&&<div style={{marginTop:14}}><Btn onClick={send} full color={O} disabled={busy}><Icon n="send" size={16} color="#fff"/>Enviar al paciente</Btn></div>}
+    </div></div>;
+}
 // Ficha del paciente · Dieta: la que ve ahora y la que hay preparada para enviarle en consulta
 function PatDietCard({patient,diets,onPrepare,onSend,onDiscard}){
-  const cur=diets.find(d=>d.id===patient.dietId);const next=diets.find(d=>d.id===patient.draftDietId);const [busy,setBusy]=useState(false);
+  const cur=diets.find(d=>d.id===patient.dietId);const next=diets.find(d=>d.id===patient.draftDietId);const [busy,setBusy]=useState(false);const [view,setView]=useState(null);const seen=view==='next'?next:view==='cur'?cur:null;
+  const verBtn=k=><button onClick={()=>setView(k)} className="press" style={{background:'#fff',color:P,border:'1px solid '+PB,borderRadius:12,padding:'9px 14px',fontSize:13,fontWeight:700,fontFamily:'inherit',marginBottom:10}}>Ver dieta</button>;
   const lbl={fontSize:11,fontWeight:700,color:TM,textTransform:'uppercase',marginBottom:4};
   const run=async fn=>{if(busy)return;setBusy(true);try{await fn()}finally{setBusy(false)}};
   return <Cd style={{marginBottom:12,padding:16}}>
     <p style={{fontSize:12,fontWeight:800,textTransform:'uppercase',color:TM,marginBottom:12}}>Dieta</p>
     <p style={lbl}>Ve ahora en su app</p>
-    <p style={{fontSize:14,fontWeight:700,color:cur?TX:TM,marginBottom:12}}>{cur?cur.name:'Sin dieta'}</p>
+    <p style={{fontSize:14,fontWeight:700,color:cur?TX:TM,marginBottom:cur?8:12}}>{cur?cur.name:'Sin dieta'}</p>{cur&&<div>{verBtn('cur')}</div>}
     {next?<div style={{padding:12,borderRadius:14,background:OS,border:'1px solid '+OB}}>
       <p style={{...lbl,color:OD}}>Preparada · aún no la ve</p>
-      <p style={{fontSize:14,fontWeight:700,color:OD,marginBottom:10}}>{next.name}</p>
+      <p style={{fontSize:14,fontWeight:700,color:OD,marginBottom:8}}>{next.name}</p>
+      <div>{verBtn('next')}</div>
       <div style={{display:'flex',gap:8}}>
         {onSend&&<Btn onClick={()=>run(()=>onSend(patient.id))} color={O} disabled={busy}><Icon n="send" size={15} color="#fff"/>Enviar al paciente</Btn>}
         {onDiscard&&<button onClick={()=>run(async()=>{if(await nConfirm('La dieta seguirá en tu lista de dietas; solo deja de estar preparada para '+patient.nm+'.',{title:'¿Descartar la dieta preparada?',ok:'Descartar'}))await onDiscard(patient.id)})} disabled={busy} className="press" style={{background:'#fff',color:OD,border:'1px solid '+OB,borderRadius:12,padding:'0 14px',fontSize:12,fontWeight:700,fontFamily:'inherit'}}>Descartar</button>}
@@ -1335,6 +1354,7 @@ function PatDietCard({patient,diets,onPrepare,onSend,onDiscard}){
     :onPrepare&&<div><p style={lbl}>Preparar la próxima dieta</p>
       <select value="" onChange={e=>{const d=diets.find(x=>String(x.id)===e.target.value);if(d)run(()=>onPrepare(d,patient.id))}} style={{width:'100%',padding:'9px 12px',fontSize:13,fontFamily:'inherit'}}><option value="">Elige una dieta de tu lista…</option>{diets.filter(d=>d.id!==patient.dietId).map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select>
       <p style={{fontSize:11.5,color:TS,marginTop:6,lineHeight:1.4}}>Queda guardada sin que {patient.nm.split(' ')[0]} la vea. Cuando venga a consulta, pulsa <b>Enviar al paciente</b>.</p></div>}
+    {seen&&<DietPreview diet={seen} patient={patient} prepared={view==='next'} onSend={async id=>{if(await onSend(id)!==false)setView(null)}} onClose={()=>setView(null)}/>}
   </Cd>;
 }
 function AdmPatFile({patient,onBack,onUp,diets,onDelete,onPrepareDiet,onSendDiet,onDiscardDiet}){const _fms=useFarmacos();const [gdprMode,setGdprMode]=useState(false);const [gdprName,setGdprName]=useState('');const [gdprMsg,setGdprMsg]=useState('');const [tab,setTab]=useState('datos');const [nw,setNw]=useState('');const [rp,setRp]=useState('');const [nn,setNn]=useState('');const [editing,setEditing]=useState(false);const [ev,setEv]=useState({sw:patient.sw,tg:patient.tg,h:patient.h});function addW(){if(!nw)return;const v=parseFloat(nw);onUp(patient.id,{w:v,weights:[...patient.weights,{d:new Date().toLocaleDateString('es-ES',{day:'2-digit',month:'2-digit'}),v}]});DB.addWeight(patient.id,v);setNw('')}function saveEd(){onUp(patient.id,{sw:parseFloat(ev.sw),tg:parseFloat(ev.tg),h:parseInt(ev.h)});DB.updatePatient(patient.id,{startWeight:parseFloat(ev.sw),targetWeight:parseFloat(ev.tg),heightCm:parseInt(ev.h)});setEditing(false)}function ansQ(qid){if(!rp)return;const uq=patient.questions.map(q=>q.id===qid?{...q,rp,ans:true}:q);onUp(patient.id,{questions:uq,pq:uq.filter(q=>!q.ans).length});DB.replyQuestion(qid,rp);setRp('')}function addN(){if(!nn)return;onUp(patient.id,{notes:[{dt:new Date().toLocaleDateString('es-ES',{day:'numeric',month:'short'}),tx:nn},...patient.notes]});DB.addNote(patient.id,nn);setNn('')}function hPhoto(){const inp=document.createElement('input');inp.type='file';inp.accept='image/*';inp.capture='environment';inp.onchange=e=>{const f=e.target.files[0];if(f){safeImage(f,512,'image/jpeg').then(u=>onUp(patient.id,{photo:u})).catch(er=>nAlert(er.message))}};inp.click()}const wd=patient.weights.map((w,i)=>({week:'S'+(i+1),weight:w.v}));const patDiet=diets.find(d=>d.id===patient.dietId);const shopList=patDiet?extractShoppingList(patDiet):[];

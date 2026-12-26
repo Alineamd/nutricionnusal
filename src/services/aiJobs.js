@@ -4,15 +4,18 @@
 // las funciones normales de Netlify cortan a los 10 s).
 // · En Netlify: el estado se guarda en Netlify Blobs (UE) y el trabajo lo hace
 //   una función en segundo plano (netlify/functions/ia-background.mjs).
+// · En Supabase: el estado va a Supabase Storage y el trabajo sigue en la misma función tras responder.
 // · En un servidor propio: el trabajo corre en el mismo proceso y el estado en memoria.
 // ================================================================
 import crypto from 'node:crypto';
+import { onSupabase, getStore as supabaseStore } from './supabaseStorage.js';
 
 const useBlobs = () => process.env.NUSAL_SERVERLESS === '1';
 const mem = new Map();
 const TTL_MS = 2 * 3600 * 1000;
 
 async function store() {
+  if (onSupabase()) return supabaseStore({ prefix: 'ia/' });
   const { getStore } = await import('@netlify/blobs');
   return getStore({ name: 'nusal-ia', region: process.env.BACKUP_BLOBS_REGION || 'eu-central-1', consistency: 'strong' });
 }
@@ -43,6 +46,15 @@ export async function getJob(id) {
 export async function deleteJob(id) {
   if (useBlobs()) { await (await store()).delete(id).catch(() => {}); return; }
   mem.delete(id);
+}
+
+// En Supabase, borra los resultados que ya nadie va a recoger (en memoria se limpian solos)
+export async function cleanupJobs() {
+  if (!onSupabase()) return 0;
+  const s = await store();
+  const old = (await s.list()).blobs.filter((b) => Date.now() - new Date(b.metadata.createdAt).getTime() > TTL_MS);
+  for (const b of old) await s.delete(b.key);
+  return old.length;
 }
 
 // ── El trabajo en sí: buscar recetas reales, adaptar una y pasarla por el Tribunal ──
