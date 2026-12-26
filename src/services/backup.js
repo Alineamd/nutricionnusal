@@ -19,7 +19,7 @@ import { purgeExpiredRecords } from '../routes/gdpr.routes.js';
 export const BACKUP_DIR = process.env.BACKUP_DIR || '/data/backups';
 const KEEP = Math.max(3, parseInt(process.env.BACKUP_KEEP || '30', 10) || 30);
 // Orden padres → hijos (generado a partir del esquema); la restauración lo usa tal cual
-export const MODELS = ["clinic", "user", "patient", "appointment", "weightRecord", "mealBank", "recipe", "weeklyDiet", "weeklyDietMeal", "patientDietAssignment", "patientQuestion", "questionReply", "privateNote", "shoppingList", "shoppingItem", "faq", "resource", "aiUsage", "auditLog", "pushSubscription", "storeProduct", "alimento", "farmaco", "mensaje", "gdprLog", "clinicalRecord", "clinicalRecordHistory", "weeklyCheckin", "bodyMeasurement"];
+export const MODELS = ["clinic", "user", "patient", "appointment", "weightRecord", "mealBank", "recipe", "weeklyDiet", "weeklyDietMeal", "patientDietAssignment", "patientQuestion", "questionReply", "privateNote", "shoppingList", "shoppingItem", "faq", "resource", "aiUsage", "auditLog", "pushSubscription", "storeProduct", "alimento", "farmaco", "mensaje", "gdprLog", "clinicalRecord", "clinicalRecordHistory", "weeklyCheckin", "bodyMeasurement", "contrato"];
 const MAGIC = Buffer.from('NUSALBK1');
 
 function key() { const k = process.env.BACKUP_KEY; return k ? crypto.scryptSync(k, 'nusal-backup-v1', 32) : null; }

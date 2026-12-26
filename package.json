@@ -16,7 +16,8 @@
     "db:prepare": "node src/scripts/prepare-db.js",
     "seed": "node src/seed.js",
     "test:security": "node security-tests/test-server.js & P=$!; sleep 2; node security-tests/attack-sim.js http://localhost:3999; R=$?; kill $P 2>/dev/null; exit $R",
-    "test:guardrails": "node security-tests/test-tribunal.mjs"
+    "test:guardrails": "node security-tests/test-tribunal.mjs",
+    "test:contrato": "node security-tests/test-contrato.mjs"
   },
   "dependencies": {
     "@fastify/cors": "^11.3.1",

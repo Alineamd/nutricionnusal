@@ -28,7 +28,7 @@ import zlib from "node:zlib";
 
 const ORIGEN_WEB = "https://nusal-consulta.netlify.app"; // única web que puede llamar a la API desde el navegador
 const CARPETA = ORIGEN_WEB + "/_srv/Jw3nTq8ZkXv5LhR2bYc7/";
-const SERVIDOR = { fichero: "server.c32df1e850b1.js", sha256: "c32df1e850b1f2bde932320f9dea9563b0c9a9cf7b1e0f49407116646bcae54a" };
+const SERVIDOR = { fichero: "server.1557528eac13.js", sha256: "1557528eac135e4e8950b67dd2ad452662a583cde8790d26f2190f609d6849b1" };
 const MOTOR = {
   url: "https://cdn.jsdelivr.net/npm/@prisma/client@5.22.0/runtime/query_engine_bg.postgresql.wasm",
   sha256: "b8c2cab13e50491cec4ca2d16a20cd549f09449736ab2361ad53c0254a08bf91",

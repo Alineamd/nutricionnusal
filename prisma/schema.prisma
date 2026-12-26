@@ -509,3 +509,18 @@ model RateLimit {
 
   @@index([windowStart])
 }
+
+// ── Contrato de encargo de tratamiento (consulta ↔ ALINEA), firmado dentro de la app ──
+model Contrato {
+  id             String    @id @default(uuid())
+  numero         Int       @unique // 1, 2, 3… el más alto es el vigente
+  estado         String    @default("borrador") // borrador | pendiente_consulta | firmado
+  datos          Json      // datos de las dos partes (cifrados)
+  texto          Json?     // copia exacta del texto desde la primera firma (cifrada)
+  huella         String?   // SHA-256 del texto firmado
+  firmaAgencia   Json?     // cifrada
+  firmaConsulta  Json?     // cifrada
+  firmadoEl      DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+}
