@@ -45,6 +45,10 @@ const MODULOS: Record<string, any> = {
 // deno-lint-ignore no-explicit-any
 const g = globalThis as any;
 g.__nusalEnv = { ...Deno.env.toObject(), CORS_ORIGIN: ORIGEN_WEB };
+// Correo de los avisos y de los códigos de recuperación. La contraseña es el secreto SMTP_PASS de Supabase.
+// Supabase bloquea los puertos 25 y 587: hay que usar el 465, cifrado desde el principio.
+const CORREO = { SMTP_HOST: "smtp.buzondecorreo.com", SMTP_PORT: "465", SMTP_SECURE: "true", SMTP_USER: "info@alineamd.es", MAIL_FROM: "NUSAL <info@alineamd.es>" };
+if (g.__nusalEnv.SMTP_PASS) g.__nusalEnv = { ...CORREO, ...g.__nusalEnv };
 // Opcionales: sin ellos no salen correos o no hay IA. Solo se anotan los nombres, nunca los valores.
 const sinPoner = ["SMTP_HOST", "SMTP_USER", "SMTP_PASS", "MAIL_FROM", "GEMINI_API_KEY", "ANTHROPIC_API_KEY"].filter((n) => !g.__nusalEnv[n]);
 if (sinPoner.length) console.warn("NUSAL: ajustes opcionales sin poner: " + sinPoner.join(", "));
