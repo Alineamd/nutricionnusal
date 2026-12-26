@@ -693,6 +693,10 @@ const ICONS = {
   chat:'<path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-4 3v-3H6a2 2 0 0 1-2-2Z"/>',
   x:'<path d="M6 6l12 12M18 6L6 18"/>',
   send:'<path d="M12 19V6M6 12l6-6 6 6"/>',
+  phone:'<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
+  share:'<path d="M12 15V3.5M8 7l4-4 4 4"/><path d="M8 10.5H6.5A1.5 1.5 0 0 0 5 12v7a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19v-7a1.5 1.5 0 0 0-1.5-1.5H16"/>',
+  dotsV:'<circle cx="12" cy="5.5" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="12" cy="18.5" r="1.2" fill="currentColor"/>',
+  addHome:'<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.5v7M8.5 12h7"/>',
   key:'<circle cx="8" cy="12" r="4"/><path d="M12 12h9M18 12v3M15 12v2"/>',
   flame:'<path d="M12 3c3 4 5 6 5 9a5 5 0 0 1-10 0c0-1.5.7-2.8 1.6-3.8C9 10 10 8.5 10 7c1.2.8 2 1.8 2 3 0-2 0-4 0-7Z"/>',
   alert:'<path d="M12 2 2 20h20L12 2z"/><line x1="12" y1="9" x2="12" y2="14"/><circle cx="12" cy="17.5" r="0.6" fill="currentColor"/>',drop:'<path d="M12 3c0 0-6.5 7.1-6.5 11.5a6.5 6.5 0 0 0 13 0C18.5 10.1 12 3 12 3z"/>',clock:'<circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 2"/>',
@@ -1733,7 +1737,55 @@ function PatRecipes({recipes,onBack}){const [sel,setSel]=useState(null);const [s
 function PatMore({patient,onUpdate}){if(!patient)return null;const [pw,setPw]=useState('');const [pwCur,setPwCur]=useState('');const [msg,setMsg]=useState('');const [delMode,setDelMode]=useState(false);const [delPw,setDelPw]=useState('');const [delMsg,setDelMsg]=useState('');async function doExport(){const d=await DB.exportMyData();if(d)downloadJSON(d,'mis-datos.json');else await nAlert('Disponible al conectar con el servidor.')}async function doDelete(){if(!delPw){setDelMsg('Escribe tu contraseña');return}if(!await nConfirm('Dejarás de tener acceso a la app.',{title:'¿Quieres darte de baja?',ok:'Darme de baja',danger:true}))return;const r=await DB.deleteMyAccount(delPw);if(r&&r.ok){try{localStorage.removeItem('nusal_auth')}catch(e){}setToken('');await nAlert('Te has dado de baja. Tu historia clínica queda bloqueada y se conservará el plazo legal.');if(_appLogout)_appLogout();else window.location.reload()}else setDelMsg((r&&r.error)||'No se pudo eliminar')}async function chPw(){if(!pw||pw.length<8){setMsg('La nueva debe tener mínimo 8 caracteres');return}if(DB.ready&&!pwCur){setMsg('Escribe tu contraseña actual');return}if(DB.ready){const r=await DB.changePassword(pwCur,pw);if(!r.ok){setMsg(r.error||'No se pudo cambiar');return}}onUpdate(patient.id,{pw});setMsg('✓ Contraseña actualizada');setPw('');setPwCur('')}function hPhoto(){const inp=document.createElement('input');inp.type='file';inp.accept='image/*';inp.capture='environment';inp.onchange=e=>{const f=e.target.files[0];if(f){safeImage(f,512,'image/jpeg').then(u=>onUpdate(patient.id,{photo:u})).catch(er=>nAlert(er.message))}};inp.click()}return <div className="anim"><Hdr title="Mi Perfil"/><div className="pc-cols"><Cd style={{marginBottom:16,padding:16}}><div style={{display:'flex',alignItems:'center',gap:14}}><div style={{position:'relative',cursor:'pointer'}} onClick={hPhoto}><PP name={patient.nm} photo={patient.photo} size={60}/><div style={{position:'absolute',bottom:-2,right:-2,width:22,height:22,borderRadius:'50%',background:O,display:'flex',alignItems:'center',justifyContent:'center'}}><Icon n="camera" size={12} color='#fff'/></div></div><div><p style={{fontWeight:700,fontSize:16}}>{patient.nm}</p><p style={{fontSize:12,color:TS}}>{patient.email}</p></div></div></Cd><div style={{marginBottom:16}}><NotifButton label="Avisos de tu nutricionista"/></div><Cd style={{marginBottom:16,padding:16}}><p style={{fontSize:12,fontWeight:700,textTransform:'uppercase',color:TM,marginBottom:10}}>Mi supermercado</p><p style={{fontSize:12,color:TS,marginBottom:10}}>Tu cesta mostrará los productos de la cadena que elijas.</p><div className="noscroll" style={{display:'flex',gap:8,overflowX:'auto',paddingBottom:2}}>{[{k:'',l:'Genérico'},...STORES.map(s=>({k:s,l:s}))].map(s=><button key={s.k} onClick={()=>{onUpdate(patient.id,{preferredStore:s.k});DB.setPreferredStore(s.k);}} className="press" style={{flex:'0 0 auto',padding:'8px 14px',borderRadius:12,border:'1px solid '+((patient.preferredStore||'')===s.k?P:BK),background:(patient.preferredStore||'')===s.k?PS:'#fff',color:(patient.preferredStore||'')===s.k?P:TS,fontSize:13,fontWeight:(patient.preferredStore||'')===s.k?700:500,whiteSpace:'nowrap'}}>{s.l}</button>)}</div></Cd><Cd style={{marginBottom:16,padding:16}}><p style={{fontSize:12,fontWeight:700,textTransform:'uppercase',color:TM,marginBottom:10}}>Cambiar contraseña</p><PwInput value={pwCur} onChange={setPwCur} placeholder="Contraseña actual" style={{width:'100%',padding:'10px 14px',fontSize:14,fontFamily:'inherit',marginBottom:8}}/><div style={{display:'flex',gap:8}}><PwInput value={pw} onChange={setPw} placeholder="Nueva contraseña" style={{flex:1,padding:'10px 14px',fontSize:14,fontFamily:'inherit'}}/><Btn onClick={chPw} small><Icon n="key" size={16}/></Btn></div>{msg&&<p style={{fontSize:12,color:GN,marginTop:6}}>{msg}</p>}</Cd><Cd style={{marginBottom:16,padding:16}}><p style={{fontSize:12,fontWeight:700,textTransform:'uppercase',color:TM,marginBottom:8}}>Mis datos (RGPD)</p><p style={{fontSize:12,color:TS,lineHeight:1.5,marginBottom:12}}>Puedes descargar una copia completa de tus datos o darte de baja de la app.</p><Btn onClick={doExport} full color={PS}><span style={{color:P,display:'flex',alignItems:'center',gap:8}}><Icon n="download" size={16}/>Descargar mis datos</span></Btn><div style={{height:8}}/>{!delMode?<button onClick={()=>setDelMode(true)} className="press" style={{width:'100%',background:RSS,color:RS,border:'none',borderRadius:14,padding:'12px',fontSize:13,fontWeight:700}}>Darme de baja</button>:<div style={{padding:12,background:RSS,borderRadius:14}}><p style={{fontSize:12,color:'#9F1239',fontWeight:700,marginBottom:8,lineHeight:1.4}}>⚠️ Dejarás de poder entrar en la app. Por obligación legal, tu historia clínica se conservará bloqueada 5 años y después se eliminará automáticamente.</p><PwInput value={delPw} onChange={setDelPw} placeholder="Tu contraseña" style={{width:'100%',padding:'10px 12px',fontSize:13,fontFamily:'inherit',marginBottom:8}}/>{delMsg&&<p style={{fontSize:12,color:'#9F1239',marginBottom:8,fontWeight:600}}>{delMsg}</p>}<div style={{display:'flex',gap:8}}><button onClick={()=>{setDelMode(false);setDelPw('');setDelMsg('')}} className="press" style={{flex:1,background:'#fff',border:'none',borderRadius:12,padding:'10px',fontSize:13,fontWeight:700}}>Cancelar</button><button onClick={doDelete} className="press" style={{flex:1,background:RS,color:'#fff',border:'none',borderRadius:12,padding:'10px',fontSize:13,fontWeight:700}}>Eliminar</button></div></div>}</Cd>{CLINIC.whatsapp&&<button onClick={()=>window.open('https://wa.me/'+String(CLINIC.whatsapp).replace(/\D/g,''),'_blank','noopener,noreferrer')} className="press" style={{width:'100%',display:'flex',alignItems:'center',justifyContent:'center',gap:10,background:'#25D366',color:'#fff',border:'none',borderRadius:14,padding:'14px',fontSize:16,fontWeight:600,cursor:'pointer',fontFamily:'inherit'}}><Icon n="chat" size={18} color='#fff'/>WhatsApp de la clínica</button>}<LegalLinks/><button onClick={doLogout} className="press" style={{width:'100%',display:'flex',alignItems:'center',justifyContent:'center',gap:8,background:'#fff',color:RS,border:'1.5px solid '+RSB,borderRadius:18,padding:'13px',fontSize:14,fontWeight:700,marginTop:12,fontFamily:'inherit'}}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>Cerrar sesión</button></div></div>}
 
 // ═══ LOGIN ═══
+// ═══ INSTRUCCIONES PARA INSTALAR LA APP EN EL MÓVIL (página de acceso) ═══
+// Pasos según la guía de Apple («Abrir como app web») y el menú de Chrome en Android.
+const INSTALL_STEPS={
+  android:[
+    ['search',<>Abre <b>Chrome</b> y entra en <b>{window.location.host}</b></>],
+    ['dotsV',<>Toca los <b>tres puntos</b>, arriba a la derecha</>],
+    ['addHome',<>Elige <b>Añadir a pantalla de inicio</b> (en algunos móviles pone <b>Instalar aplicación</b>)</>],
+    ['check',<>Toca <b>Instalar</b> y confirma. Si solo aparece <b>Añadir</b>, toca ese botón</>],
+  ],
+  iphone:[
+    ['search',<>Abre <b>Safari</b> y entra en <b>{window.location.host}</b></>],
+    ['share',<>Toca <b>Compartir</b>, el cuadrado con una flecha hacia arriba. Si no lo ves, toca antes el botón de menú que hay junto a la dirección de la página</>],
+    ['addHome',<>Baja por la lista y elige <b>Añadir a pantalla de inicio</b></>],
+    ['check',<>Si aparece <b>Abrir como app web</b>, déjalo activado, y toca <b>Añadir</b></>],
+  ],
+};
+function isInstalledApp(){try{return window.navigator.standalone===true||window.matchMedia('(display-mode: standalone)').matches}catch(e){return false}}
+function InstallGuide({onClose}){
+  const isApple=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(/Macintosh/i.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
+  const [os,setOs]=useState(isApple?'iphone':'android');
+  const box=useRef(null),closeBtn=useRef(null);
+  useEffect(()=>{
+    const prev=document.activeElement;if(closeBtn.current)closeBtn.current.focus();
+    const k=e=>{
+      if(e.key==='Escape'){onClose();return}
+      if(e.key!=='Tab'||!box.current)return;
+      const f=box.current.querySelectorAll('button');const a=f[0],z=f[f.length-1];
+      if(e.shiftKey&&document.activeElement===a){e.preventDefault();z.focus()}
+      else if(!e.shiftKey&&document.activeElement===z){e.preventDefault();a.focus()}
+    };
+    window.addEventListener('keydown',k);
+    return()=>{window.removeEventListener('keydown',k);if(prev&&prev.focus)prev.focus()};
+  },[]);
+  return <div onClick={onClose} style={{position:'fixed',inset:0,background:'rgba(0,0,0,.45)',zIndex:300,display:'flex',alignItems:'center',justifyContent:'center',padding:16}}>
+    <div ref={box} className="anim" role="dialog" aria-modal="true" aria-labelledby="install-title" onClick={e=>e.stopPropagation()} style={{background:'#fff',borderRadius:24,width:'100%',maxWidth:440,maxHeight:'90vh',overflowY:'auto',padding:20,boxShadow:'0 20px 60px rgba(0,0,0,.25)'}}>
+      <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:12,marginBottom:6}}><h2 id="install-title" className="sf" style={{fontSize:21,color:TX,lineHeight:1.2}}>Instala {APP_NAME} en tu móvil</h2><button ref={closeBtn} onClick={onClose} aria-label="Cerrar" className="press" style={{width:40,height:40,flex:'0 0 40px',borderRadius:'50%',border:'none',background:'rgba(118,118,128,.14)',color:TS,display:'flex',alignItems:'center',justifyContent:'center',cursor:'pointer'}}><Icon n="x" size={17} sw={2.4}/></button></div>
+      <p style={{fontSize:14,color:TS,lineHeight:1.45,marginBottom:16}}>Tendrás el icono en la pantalla de inicio, como cualquier otra app. No hace falta buscarla en Google Play ni en la App Store.</p>
+      <div style={{display:'flex',gap:4,padding:4,background:'rgba(118,118,128,.12)',borderRadius:14,marginBottom:18}}>{[['android','Android'],['iphone','iPhone']].map(([k,t])=><button key={k} aria-pressed={os===k} onClick={()=>setOs(k)} style={{flex:1,minHeight:44,border:'none',borderRadius:11,background:os===k?'#fff':'transparent',boxShadow:os===k?'0 1px 4px rgba(0,0,0,.14)':'none',color:os===k?P:TS,fontSize:15,fontWeight:700,cursor:'pointer',fontFamily:'inherit'}}>{t}</button>)}</div>
+      <ol style={{listStyle:'none',display:'flex',flexDirection:'column',gap:14}}>{INSTALL_STEPS[os].map(([ic,t],i)=><li key={os+i} style={{display:'flex',alignItems:'flex-start',gap:12}}>
+        <span aria-hidden="true" style={{width:38,height:38,flex:'0 0 38px',borderRadius:12,background:PS,color:P,display:'flex',alignItems:'center',justifyContent:'center'}}><Icon n={ic} size={20}/></span>
+        <span style={{flex:1,minWidth:0,fontSize:15,color:TX,lineHeight:1.45,paddingTop:8,overflowWrap:'anywhere'}}>{i+1}. {t}</span></li>)}</ol>
+      <p style={{fontSize:13.5,color:TS,lineHeight:1.45,margin:'18px 0',padding:'12px 14px',background:BG,borderRadius:14}}>Después, abre {APP_NAME} desde el icono nuevo y entra con tu correo y tu contraseña de siempre.</p>
+      <Btn onClick={onClose} full>Entendido</Btn>
+    </div>
+  </div>;
+}
+
 function LoginScreen({onLogin,patients,pc}){
+  const [guide,setGuide]=useState(false);
   const [email,setEmail]=useState('');const [pw,setPw]=useState('');const [err,setErr]=useState('');const [ld,setLd]=useState(false);
   const [step,setStep]=useState('login');const [code,setCode]=useState('');const [npw,setNpw]=useState('');const [okMsg,setOkMsg]=useState('');
   useEffect(()=>{try{const s=localStorage.getItem('nusal_auth');if(s){const d=JSON.parse(s);setEmail(d.e||'')}}catch(e){}},[]);
@@ -1767,6 +1819,7 @@ function LoginScreen({onLogin,patients,pc}){
     </form>
     {okMsg&&<p style={{fontSize:12.5,color:GN,textAlign:'center',marginTop:12,fontWeight:600}}>{okMsg}</p>}
     <button onClick={()=>{setStep('forgot');setErr('');setOkMsg('')}} className="press" style={{width:'100%',background:'none',border:'none',color:P,fontSize:13,marginTop:14,fontWeight:600,cursor:'pointer'}}>¿Has olvidado tu contraseña?</button>
+    {!isInstalledApp()&&<button type="button" onClick={()=>setGuide(true)} className="press" style={{width:'100%',minHeight:46,marginTop:18,background:'#fff',border:'1px solid '+PB,borderRadius:14,color:P,fontSize:14.5,fontWeight:600,display:'flex',alignItems:'center',justifyContent:'center',gap:8,cursor:'pointer',fontFamily:'inherit'}}><Icon n="phone" size={18}/>Instrucciones para instalar</button>}
     <LegalLinks/>
     {!DB.ready&&!IS_PROD&&ADMIN_PW&&<div style={{marginTop:28,background:PS,border:'1px solid '+PB,borderRadius:16,padding:14}}><p style={{fontSize:11,fontWeight:700,color:P,marginBottom:8,textTransform:'uppercase',letterSpacing:1}}>Demo</p><p style={{fontSize:12,color:TS,lineHeight:1.9}}><b style={{color:P}}>Admin:</b> {ADMIN_EMAIL} / {ADMIN_PW}</p><p style={{fontSize:12,color:TS,lineHeight:1.9}}><b style={{color:P}}>Médico:</b> {MEDICO_EMAIL} / {MEDICO_PW}</p>{DEMO_PATIENTS[0]&&<p style={{fontSize:12,color:TS,lineHeight:1.9}}><b style={{color:P}}>Paciente:</b> {DEMO_PATIENTS[0].email} / {DEMO_PATIENTS[0].pw}</p>}</div>}
     </>:step==='2fa'?<>
@@ -1793,7 +1846,7 @@ function LoginScreen({onLogin,patients,pc}){
     <div style={{height:16}}/><Btn onClick={async()=>{if(code.length<6||npw.length<8){setErr('Código de 6 dígitos y contraseña de mínimo 8 caracteres');return}setLd(true);setErr('');const r=await DB.resetPassword(email.toLowerCase().trim(),code,npw);setLd(false);if(r.ok){setStep('login');setCode('');setNpw('');setPw('');setOkMsg('✓ Contraseña cambiada. Ya puedes entrar.')}else setErr(r.error)}} full disabled={ld}>{ld?'Guardando...':'Cambiar contraseña'}</Btn>
     <button onClick={()=>{setStep('forgot');setErr('')}} className="press" style={{width:'100%',background:'none',border:'none',color:TS,fontSize:13,marginTop:14,cursor:'pointer'}}>← Volver</button>
     </>}
-  </div></div></div>;
+  </div></div>{guide&&<InstallGuide onClose={()=>setGuide(false)}/>}</div>;
 }
 
 // Panel de marca del login en PC (mitad izquierda de la pantalla)
