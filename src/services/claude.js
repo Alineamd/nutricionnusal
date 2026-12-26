@@ -36,7 +36,7 @@ async function callClaude(systemPrompt, userPrompt, maxTokens = 4000) {
 }
 
 // Extrae el primer bloque JSON de una respuesta (por si viene con texto alrededor)
-function extractJson(text) {
+export function extractJson(text) {
   const clean = text.replace(/```json/gi, '').replace(/```/g, '').trim();
   const start = clean.indexOf('{');
   const end = clean.lastIndexOf('}');
@@ -75,9 +75,20 @@ Devuelve este JSON exacto:
   return { diet: extractJson(text), usage, model: MODEL };
 }
 
+// Cómo tiene que estar escrita la preparación (lo pidió la médico: paso a paso, que cualquiera pueda cocinarla)
+const STEP_RULES = `Reglas para la preparación ("steps"):
+- Entre 5 y 14 pasos, en el orden real de trabajo, escritos en segunda persona ("Lava", "Corta", "Añade").
+- Cada paso es UNA acción concreta y dice cómo hacerla: cantidades y medidas de corte (dados de 1 cm, juliana, rodajas finas), utensilio (sartén, cazo, horno, bandeja), temperatura o nivel de fuego (fuego medio, horno a 200 °C arriba y abajo), tiempo y la señal para saber que está listo (dorado, transparente, al pinchar sale limpio).
+- Empieza por la preparación previa (lavar, pelar, cortar, precalentar) y termina con el emplatado y cómo conservar las sobras si procede.
+- Usa solo los ingredientes de la receta, más agua, sal, pimienta y especias sin calorías. Cocina saludable: poco aceite (indica las cucharadas), plancha, horno, vapor o hervido; nada de fritos ni rebozados.
+- "minutos": tiempo aproximado de ese paso (número) o null si es inmediato.
+- "consejo": un truco útil y breve para ese paso, o null. No en todos los pasos: solo donde ayude de verdad.`;
+
+const STEP_JSON = '"steps": [{"texto":"Precalienta el horno a 200 °C con calor arriba y abajo.","minutos":10,"consejo":null}]';
+
 // Genera/adapta una receta con IA
 export async function generateRecipeWithAI({ query, patient }) {
-  const system = `Eres una chef nutricionista. Creas recetas saludables en español.
+  const system = `Eres una chef nutricionista. Creas recetas saludables en español, explicadas paso a paso para que una paciente sin experiencia en la cocina pueda hacerlas.
 Respondes SIEMPRE y ÚNICAMENTE con un objeto JSON válido, sin texto adicional ni markdown.`;
 
   const restr = patient
@@ -85,6 +96,7 @@ Respondes SIEMPRE y ÚNICAMENTE con un objeto JSON válido, sin texto adicional 
     : '';
 
   const user = `Crea una receta saludable sobre: "${query}". ${restr}
+${STEP_RULES}
 Devuelve este JSON exacto:
 {
   "name": "...",
@@ -92,11 +104,120 @@ Devuelve este JSON exacto:
   "time": "25 min",
   "servings": 2,
   "ingredients": [{"nombre":"salmón","cantidad":200,"unidad":"g"}],
-  "steps": ["Paso 1", "Paso 2"]
+  ${STEP_JSON}
 }`;
 
-  const { text, usage } = await callClaude(system, user, 2000);
+  const { text, usage } = await callClaude(system, user, 3000);
   return { recipe: extractJson(text), usage, model: MODEL };
+}
+
+// ── Buscar recetas reales en internet y adaptar una a lo que necesita la paciente ──
+// Usa la búsqueda web de Claude. Devuelve la receta adaptada y la web de la que sale.
+const WEB_SEARCH_TOOL = {
+  type: 'web_search_20260318',
+  name: 'web_search',
+  max_uses: 5,
+  user_location: { type: 'approximate', country: 'ES', timezone: 'Europe/Madrid' },
+};
+
+// Instrucciones para buscar y adaptar una receta real. Las usan Claude y Gemini.
+// Solo llevan criterios genéricos (alergias, gustos, tipo de dieta, objetivo), nunca quién es la paciente.
+export function recipeSearchPrompt({ query, needs = '', patient = null, targetKcal = null }) {
+  const system = `Eres una chef nutricionista de una consulta de nutrición en España.
+Buscas en internet recetas REALES publicadas en webs de cocina fiables (preferentemente en español) y adaptas la que mejor encaje a lo que necesita la paciente.
+No inventas la receta desde cero: partes de una receta concreta que hayas encontrado y dices cuál es.
+Al terminar, respondes ÚNICAMENTE con un objeto JSON válido, sin texto adicional ni markdown.`;
+  const restr = [];
+  if (patient) {
+    if ((patient.allergies || []).length) restr.push('Alergias/intolerancias (prohibido usarlas): ' + JSON.stringify(patient.allergies));
+    if ((patient.dislikes || []).length) restr.push('No le gustan (evítalos): ' + JSON.stringify(patient.dislikes));
+    if (patient.dietType) restr.push('Tipo de dieta: ' + patient.dietType);
+    if (patient.goal) restr.push('Objetivo: ' + patient.goal + ' peso');
+  }
+  if (targetKcal) restr.push(`Calorías objetivo por ración: unas ${targetKcal} kcal`);
+  if (needs) restr.push('Necesidades indicadas por la médico: ' + needs);
+  const user = `Busca en internet recetas de: "${query}".
+${restr.length ? 'Tiene que ajustarse a esto:\n- ' + restr.join('\n- ') : 'Tiene que ser una receta saludable.'}
+
+Compara 2 o 3 recetas reales, elige la que mejor se ajuste y adáptala: cambia o quita ingredientes que no encajen, ajusta cantidades a las calorías y cocina de forma saludable.
+Ingredientes con cantidad y unidad. Calorías por ración estimadas.
+${STEP_RULES}
+Devuelve este JSON exacto:
+{
+  "name": "...",
+  "cal": 450,
+  "time": "25 min",
+  "servings": 2,
+  "ingredients": [{"nombre":"salmón","cantidad":200,"unidad":"g"}],
+  ${STEP_JSON},
+  "fuente": {"nombre": "nombre de la web", "url": "https://... (la página de la receta original que usaste)"},
+  "adaptaciones": ["qué has cambiado respecto a la original y por qué, en frases cortas"]
+}`;
+
+  return { system, user };
+}
+
+export async function searchRecipeWithAI({ query, needs = '', patient = null, targetKcal = null }) {
+  const key = process.env.ANTHROPIC_API_KEY;
+  if (!key) throw new Error('Falta ANTHROPIC_API_KEY en las variables de entorno.');
+  const { system, user } = recipeSearchPrompt({ query, needs, patient, targetKcal });
+  const messages = [{ role: 'user', content: user }];
+  const usage = { input_tokens: 0, output_tokens: 0, web_search_requests: 0 };
+  const found = new Map();
+  let data = null;
+  for (let i = 0; i < 5; i++) {
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+      body: JSON.stringify({ model: MODEL, max_tokens: 16000, system, messages, tools: [WEB_SEARCH_TOOL] }),
+    });
+    if (!res.ok) throw new Error(`Error de la API de Claude (${res.status}): ${await res.text()}`);
+    data = await res.json();
+    const u = data.usage || {};
+    usage.input_tokens += u.input_tokens || 0;
+    usage.output_tokens += u.output_tokens || 0;
+    usage.web_search_requests += (u.server_tool_use && u.server_tool_use.web_search_requests) || 0;
+    for (const b of data.content || []) {
+      // Un error de la búsqueda llega como objeto; los resultados, como lista
+      if (b.type === 'web_search_tool_result' && Array.isArray(b.content)) {
+        for (const r of b.content) if (r && r.url) found.set(r.url, r.title || '');
+      }
+    }
+    // La búsqueda puede pausar el turno: se reenvía tal cual para que continúe
+    if (data.stop_reason === 'pause_turn') { messages.push({ role: 'assistant', content: data.content }); continue; }
+    break;
+  }
+  if (data?.stop_reason === 'refusal') throw new Error('La IA no quiso hacer esta búsqueda.');
+  const text = (data?.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('\n');
+  const recipe = extractJson(text);
+  // La web citada tiene que ser una de las que ha encontrado de verdad
+  const url = recipe?.fuente?.url;
+  if (url && !found.has(url)) {
+    const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+    const host = hostOf(url);
+    const alt = host && [...found.keys()].find((u) => hostOf(u) === host);
+    recipe.fuente = alt ? { nombre: recipe.fuente.nombre, url: alt } : null;
+  }
+  if (recipe && !recipe.fuente?.url) recipe.fuente = null;
+  return { recipe, usage, model: MODEL, sources: [...found.keys()].slice(0, 10) };
+}
+
+// Reescribe la preparación de una receta YA existente con detalle paso a paso.
+// No cambia la receta: mismos ingredientes, mismas raciones. Solo explica cómo se hace.
+export async function detailRecipeStepsWithAI({ name, ingredients = [], servings, time, steps = [] }) {
+  const system = `Eres una chef nutricionista de una consulta de nutrición. Explicas recetas paso a paso, con detalle, para pacientes sin experiencia en la cocina.
+No cambias la receta: respetas sus ingredientes y raciones; solo explicas cómo se prepara.
+Respondes SIEMPRE y ÚNICAMENTE con un objeto JSON válido, sin texto adicional ni markdown.`;
+  const prev = (steps || []).map((s) => (typeof s === 'string' ? s : s?.texto || '')).filter(Boolean);
+  const user = `Receta: "${name}"
+Raciones: ${servings || 'sin indicar'}. Tiempo total orientativo: ${time || 'sin indicar'}.
+Ingredientes: ${JSON.stringify(ingredients)}
+${prev.length ? 'Preparación actual (resumida, respétala y desarróllala): ' + JSON.stringify(prev) : 'No tiene preparación escrita: escríbela entera.'}
+${STEP_RULES}
+Devuelve este JSON exacto:
+{ ${STEP_JSON} }`;
+  const { text, usage } = await callClaude(system, user, 3000);
+  return { steps: extractJson(text).steps, usage, model: MODEL };
 }
 
 // ── Catálogo de supermercados: mapea ingredientes → producto real por cadena ──

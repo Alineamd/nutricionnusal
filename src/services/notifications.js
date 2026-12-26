@@ -11,6 +11,7 @@ import webpush from 'web-push';
 import nodemailer from 'nodemailer';
 import { prisma } from '../db.js';
 import { maskEmail } from './mask.js';
+import { readMailPassword, vaultMail } from './mailSettings.js';
 
 // ── Configuración VAPID (push) ──
 const VAPID_PUBLIC = process.env.VAPID_PUBLIC_KEY || '';
@@ -24,21 +25,33 @@ if (VAPID_PUBLIC && VAPID_PRIVATE) {
 export function getVapidPublicKey() { return VAPID_PUBLIC; }
 
 // ── Configuración email (SMTP) ──
-let mailer = null;
-if (process.env.SMTP_HOST) {
-  mailer = nodemailer.createTransport({
+export function createMailer(pass) {
+  return nodemailer.createTransport({
     host: process.env.SMTP_HOST,
     port: parseInt(process.env.SMTP_PORT) || 587,
     secure: String(process.env.SMTP_SECURE) === 'true',
-    auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } : undefined,
+    auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass } : undefined,
+    connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 20000,
   });
 }
+// La contraseña sale de SMTP_PASS o, en Supabase, de la que guardó la administración en Vault
+let current = null; // { pass, mailer }
+async function getMailer() {
+  if (!process.env.SMTP_HOST) return null;
+  const pass = vaultMail() ? await readMailPassword() : process.env.SMTP_PASS;
+  if (vaultMail() && !pass) return null;
+  if (!current || current.pass !== pass) current = { pass, mailer: createMailer(pass) };
+  return current.mailer;
+}
+export async function mailReady() { try { return !!(await getMailer()); } catch { return false; } }
 const FROM = process.env.MAIL_FROM || 'NUSAL <no-reply@nusal.es>';
 
 export async function sendEmail(to, subject, html) {
-  if (!mailer || !to) { console.log(`[email no enviado: falta configurar SMTP] ${maskEmail(to)} · ${subject}`); return false; }
-  try { await mailer.sendMail({ from: FROM, to, subject, html }); return true; }
-  catch (e) { console.warn('⚠ Error enviando email:', e.message); return false; }
+  try {
+    const mailer = to ? await getMailer() : null;
+    if (!mailer) { console.log(`[email no enviado: falta configurar SMTP] ${maskEmail(to)} · ${subject}`); return false; }
+    await mailer.sendMail({ from: FROM, to, subject, html }); return true;
+  } catch (e) { console.warn('⚠ Error enviando email:', e.message); return false; }
 }
 
 // ── Enviar push a todas las suscripciones de un usuario ──

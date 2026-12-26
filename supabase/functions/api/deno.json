@@ -1,0 +1,12 @@
+{
+  "imports": {
+    "fastify": "npm:fastify@5.12.8",
+    "@fastify/cors": "npm:@fastify/cors@11.4.3",
+    "@fastify/jwt": "npm:@fastify/jwt@10.2.8",
+    "bcryptjs": "npm:bcryptjs@2.4.3",
+    "pg": "npm:pg@8.23.1",
+    "@prisma/adapter-pg": "npm:@prisma/adapter-pg@5.22.0",
+    "nodemailer": "npm:nodemailer@10.6.0",
+    "web-push": "npm:web-push@3.6.7"
+  }
+}
