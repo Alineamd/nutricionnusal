@@ -2,7 +2,7 @@
 
 - Web: https://nusal-consulta.netlify.app (proyecto de Netlify `nusal-consulta`, subida manual, no se publica al fusionar).
 - Servidor: función `api-v2` del proyecto NUSAL de Supabase (`verify_jwt` desactivado: la app hace su propio control de acceso).
-- La función `api` y https://app-nusal.netlify.app son la versión anterior. Usan la misma base de datos y las mismas claves, y sus dos tareas programadas (recordatorios y copia nocturna) siguen activas: no hay que duplicarlas.
+- La función `api` y https://app-nusal.netlify.app son la versión anterior. Usan la misma base de datos y las mismas claves. Desde el 26 dic 2026 las dos tareas programadas (`nusal-recordatorios` y `nusal-mantenimiento`, la copia nocturna) llaman a `api-v2`, y en la app anterior ya no se puede iniciar sesión.
   Su cargador está en `functions/api/`: el 26 dic 2026 se añadió ahí el arreglo de las sesiones (`cerrarSesiones`), porque el paquete del servidor antiguo no se puede cambiar.
 
 Las claves no están aquí: la conexión la pone Supabase y la clave maestra está en Supabase Vault.
