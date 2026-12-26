@@ -48,6 +48,7 @@ const g = globalThis as any;
 // Supabase bloquea los puertos 25 y 587: hay que usar el 465, cifrado desde el principio.
 const CORREO = { SMTP_HOST: "smtp.buzondecorreo.com", SMTP_PORT: "465", SMTP_SECURE: "true", SMTP_USER: "info@alineamd.es", MAIL_FROM: "NUSAL <info@alineamd.es>" };
 g.__nusalEnv = { ...CORREO, ...Deno.env.toObject(), CORS_ORIGIN: ORIGEN_WEB };
+delete g.__nusalEnv.SMTP_PASS; // solo cuenta la contraseña guardada desde la app, que se comprueba antes de guardarla
 // Opcionales: sin ellos no hay IA. Solo se anotan los nombres, nunca los valores.
 const sinPoner = ["GEMINI_API_KEY", "ANTHROPIC_API_KEY"].filter((n) => !g.__nusalEnv[n]);
 if (sinPoner.length) console.warn("NUSAL: ajustes opcionales sin poner: " + sinPoner.join(", "));
