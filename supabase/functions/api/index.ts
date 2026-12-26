@@ -158,9 +158,22 @@ async function cargar(): Promise<(req: Request) => Promise<Response>> {
   return exp.handle;
 }
 
+// La app se ha mudado (26 dic 2026): quien intenta entrar en la antigua ve la dirección nueva.
+// Las tareas programadas y las sesiones ya abiertas siguen funcionando.
+const MUDANZA = "NUSAL ha cambiado de dirección. Entra en nusal-consulta.netlify.app con tu mismo correo y contraseña.";
+function avisoDeMudanza(req: Request) {
+  if (req.method !== "POST" || !new URL(req.url).pathname.endsWith("/auth/login")) return null;
+  return new Response(JSON.stringify({ error: MUDANZA }), {
+    status: 403,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "access-control-allow-origin": ORIGEN_WEB, "vary": "Origin" },
+  });
+}
+
 let listo: Promise<(req: Request) => Promise<Response>> | null = null;
 
 Deno.serve(async (req: Request) => {
+  const aviso = avisoDeMudanza(req);
+  if (aviso) return aviso;
   try {
     if (!listo) listo = cargar();
     const handle = await listo;
