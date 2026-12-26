@@ -338,6 +338,7 @@ const DB = {
   async getArchived() { if (!DB.ready) return null; try { return await apiFetch('/patients-archived'); } catch(e){ return null; } },
   async getMail() { if (!DB.ready) return null; try { return await apiFetch('/admin/correo'); } catch(e){ return null; } },
   async saveMail(password) { try { return await apiFetch('/admin/correo',{method:'PUT',body:JSON.stringify({password})}); } catch(e){ return {error:apiErr(e)}; } },
+  async contrato(ruta, method, body) { try { return await apiFetch('/contrato'+(ruta||''),method?{method,body:JSON.stringify(body)}:{}); } catch(e){ let j={}; try{j=JSON.parse(e.message)}catch(x){} return {error:apiErr(e),cambiado:!!j.cambiado}; } },
   async listBackups() { if (!DB.ready) return null; try { return await apiFetch('/admin/backups'); } catch(e){ return null; } },
   async createBackup() { if (!DB.ready) return null; try { return await apiFetch('/admin/backups',{method:'POST',body:'{}'}); } catch(e){ return null; } },
   async downloadBackup(name) {
@@ -1584,7 +1585,7 @@ function AdmCitas({patients,appts,onAdd,onDel,onSelPat,onUpPat}){const [cal,setC
     </Cd>})}</div></div>
   </div>}
 
-function AdmGestion({patients,onAdd,onDel,onSel,role,mealBank,diets}){const [tab,setTab]=useState('dudas');const [np,setNp]=useState({nm:'',email:'',pw:''});const [link,setLink]=useState('');function addP(){if(!np.nm||!np.email)return;const pw=np.pw||'nusal'+Math.floor(Math.random()*9000+1000);onAdd({id:Date.now(),nm:np.nm,li:'green',w:0,sw:0,tg:0,wk:0,pq:0,h:0,photo:null,email:np.email,pw,weights:[],notes:[],questions:[],dietId:null});setLink('nusal.app/invite?u='+encodeURIComponent(np.email)+'&p='+pw);setNp({nm:'',email:'',pw:''})}const allQ=[];patients.forEach(p=>(p.questions||[]).forEach(q=>{if(!q.ans)allQ.push({pn:p.nm,pid:p.id,q})}));return <div className="anim"><Hdr title="Gestión"/><Tabs tabs={[{id:'dudas',label:'Dudas'},{id:'seguridad',label:'Seguridad'},{id:'datos',label:'Datos y copias'},...(role==='admin'?[{id:'correo',label:'Correo'},{id:'marca',label:'Marca'},{id:'catalogo',label:'Catálogo'},{id:'costes',label:'Costes IA'},{id:'auditoria',label:'Auditoría'}]:[]),{id:'recursos',label:'Recursos'},{id:'app',label:'App'}]} active={tab} onChange={setTab}/>{tab==='dudas'&&<div><div style={{marginBottom:14}}><NotifButton label="Avisos de nuevas consultas"/></div>{allQ.length===0?<Cd style={{textAlign:'center',padding:30}}><p style={{color:TS}}>✓ Sin dudas</p></Cd>:allQ.map((item,i)=><Cd key={i} onClick={()=>onSel(item.pid)} style={{marginBottom:10,padding:16,cursor:'pointer'}}><p style={{fontSize:12,color:O,fontWeight:600}}>{item.pn}</p><p style={{fontSize:14,fontWeight:600}}>"{item.q.tx}"</p></Cd>)}</div>}{tab==='seguridad'&&<TwoFactorSetup/>}{tab==='correo'&&role==='admin'&&<MailPanel/>}{tab==='marca'&&role==='admin'&&<BrandManager/>}{tab==='catalogo'&&role==='admin'&&<CatalogManager mealBank={mealBank} diets={diets}/>}{tab==='costes'&&role==='admin'&&<CostsPanel/>}{tab==='datos'&&<><DataSafetyPanel role={role}/><LegalLinks/></>}
+function AdmGestion({patients,onAdd,onDel,onSel,role,mealBank,diets}){const [tab,setTab]=useState('dudas');const [np,setNp]=useState({nm:'',email:'',pw:''});const [link,setLink]=useState('');function addP(){if(!np.nm||!np.email)return;const pw=np.pw||'nusal'+Math.floor(Math.random()*9000+1000);onAdd({id:Date.now(),nm:np.nm,li:'green',w:0,sw:0,tg:0,wk:0,pq:0,h:0,photo:null,email:np.email,pw,weights:[],notes:[],questions:[],dietId:null});setLink('nusal.app/invite?u='+encodeURIComponent(np.email)+'&p='+pw);setNp({nm:'',email:'',pw:''})}const allQ=[];patients.forEach(p=>(p.questions||[]).forEach(q=>{if(!q.ans)allQ.push({pn:p.nm,pid:p.id,q})}));return <div className="anim"><Hdr title="Gestión"/><Tabs tabs={[{id:'dudas',label:'Dudas'},{id:'seguridad',label:'Seguridad'},{id:'contrato',label:'Contrato'},{id:'datos',label:'Datos y copias'},...(role==='admin'?[{id:'correo',label:'Correo'},{id:'marca',label:'Marca'},{id:'catalogo',label:'Catálogo'},{id:'costes',label:'Costes IA'},{id:'auditoria',label:'Auditoría'}]:[]),{id:'recursos',label:'Recursos'},{id:'app',label:'App'}]} active={tab} onChange={setTab}/>{tab==='dudas'&&<div><div style={{marginBottom:14}}><NotifButton label="Avisos de nuevas consultas"/></div>{allQ.length===0?<Cd style={{textAlign:'center',padding:30}}><p style={{color:TS}}>✓ Sin dudas</p></Cd>:allQ.map((item,i)=><Cd key={i} onClick={()=>onSel(item.pid)} style={{marginBottom:10,padding:16,cursor:'pointer'}}><p style={{fontSize:12,color:O,fontWeight:600}}>{item.pn}</p><p style={{fontSize:14,fontWeight:600}}>"{item.q.tx}"</p></Cd>)}</div>}{tab==='seguridad'&&<TwoFactorSetup/>}{tab==='contrato'&&<ContratoPanel role={role}/>}{tab==='correo'&&role==='admin'&&<MailPanel/>}{tab==='marca'&&role==='admin'&&<BrandManager/>}{tab==='catalogo'&&role==='admin'&&<CatalogManager mealBank={mealBank} diets={diets}/>}{tab==='costes'&&role==='admin'&&<CostsPanel/>}{tab==='datos'&&<><DataSafetyPanel role={role}/><LegalLinks/></>}
     {tab==='auditoria'&&role==='admin'&&<AuditPanel/>}{tab==='recursos'&&<Cd style={{textAlign:'center',padding:30}}><p style={{color:TS}}>Gestión de recursos</p></Cd>}{tab==='app'&&<div><Cd style={{marginBottom:16,padding:16}}><p style={{fontSize:12,fontWeight:700,textTransform:'uppercase',color:TM,marginBottom:10}}>Añadir paciente</p><Inp value={np.nm} onChange={v=>setNp({...np,nm:v})} placeholder="Nombre"/><Inp value={np.email} onChange={v=>setNp({...np,email:v})} placeholder="Email"/><Inp value={np.pw} onChange={v=>setNp({...np,pw:v})} placeholder="Contraseña (auto)"/><Btn onClick={addP} full>+ Crear paciente</Btn></Cd>{link&&<Cd style={{marginBottom:16,padding:14,background:GS,border:'1px solid #A7F3D0'}}><p style={{fontSize:12,fontWeight:700,color:'#065F46',marginBottom:6}}>Enlace creado</p><div style={{display:'flex',gap:8}}><input readOnly value={link} style={{flex:1,padding:6,border:'1px solid #A7F3D0',borderRadius:8,fontSize:10,fontFamily:'monospace',background:'#fff'}}/><Btn onClick={()=>{try{navigator.clipboard.writeText(link)}catch(e){}}} small color={GN}><Icon n="check" size={15}/></Btn></div></Cd>}<Cd style={{padding:16}}><p style={{fontSize:12,fontWeight:700,textTransform:'uppercase',color:TM,marginBottom:12}}>Pacientes</p>{patients.map(x=><div key={x.id} style={{display:'flex',alignItems:'center',gap:10,padding:'10px 0',borderBottom:'1px solid '+BD}}><PP name={x.nm} photo={x.photo} size={32}/><div style={{flex:1}}><p style={{fontSize:13,fontWeight:600}}>{x.nm}</p><p style={{fontSize:11,color:TM}}>{x.email}</p></div><button onClick={async ()=>{if(await nConfirm('⚠️ ¿Eliminar al paciente "'+x.nm+'"?\n\nSe borrarán su ficha, su seguimiento y su acceso a la app. Esta acción no se puede deshacer.'))onDel(x.id)}} className="press" style={{background:RSS,color:RS,border:'none',borderRadius:8,padding:'5px 9px'}}><Icon n="trash" size={15}/></button></div>)}</Cd></div>}</div>}
 
 // ═══ PATIENT PAGES ═══
@@ -2559,6 +2560,98 @@ function MailPanel(){
     </form>:<p style={{fontSize:13,color:TM}}>Se configura en el servidor.</p>}
     {msg&&<p role="status" style={{fontSize:14,lineHeight:1.45,marginTop:12,fontWeight:600,color:msg.ok?'#248A3D':'#D70015'}}>{msg.t}</p>}
   </Cd>;
+}
+
+// ═══ CONTRATO DE ENCARGO DE TRATAMIENTO (Gestión) ═══
+// Lo prepara y firma primero ALINEA (administración) y después la consulta (cuenta de la doctora).
+const FIRMA_W=600,FIRMA_H=200;
+const firmaPuntos=t=>{const o=[];for(let i=0;i<t.length;i+=2)o.push(t[i]+','+t[i+1]);if(o.length===1)o.push((t[0]+1)+','+t[1]);return o.join(' ')};
+const firmaSvg=trazo=>'<svg viewBox="0 0 '+FIRMA_W+' '+FIRMA_H+'" width="220">'+trazo.map(t=>'<polyline points="'+firmaPuntos(t)+'" fill="none" stroke="#1C1C1E" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>').join('')+'</svg>';
+function FirmaPad({trazo,onChange}){
+  const ref=useRef(null);const cur=useRef(null);const [live,setLive]=useState(null);
+  const pos=e=>{const r=ref.current.getBoundingClientRect();const c=(v,m)=>Math.max(0,Math.min(m,Math.round(v)));return [c((e.clientX-r.left)/r.width*FIRMA_W,FIRMA_W),c((e.clientY-r.top)/r.height*FIRMA_H,FIRMA_H)]};
+  const down=e=>{if(cur.current||trazo.length>=60)return;e.preventDefault();try{ref.current.setPointerCapture(e.pointerId)}catch(x){}cur.current=pos(e);setLive(cur.current)};
+  const move=e=>{const c=cur.current;if(!c)return;const [x,y]=pos(e);if(c.length>=1200||Math.hypot(x-c[c.length-2],y-c[c.length-1])<3)return;cur.current=[...c,x,y];setLive(cur.current)};
+  const up=()=>{if(!cur.current)return;onChange([...trazo,cur.current]);cur.current=null;setLive(null)};
+  return <svg ref={ref} viewBox={'0 0 '+FIRMA_W+' '+FIRMA_H} role="img" aria-label="Recuadro para firmar con el dedo o el ratón" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} style={{display:'block',width:'100%',maxWidth:480,background:'#fff',border:'1.5px solid #C7C7CC',borderRadius:14,touchAction:'none',cursor:'crosshair'}}>
+    <line x1="40" x2="560" y1="160" y2="160" stroke="#D1D1D6" strokeWidth="2"/>
+    {[...trazo,...(live?[live]:[])].map((t,i)=><polyline key={i} points={firmaPuntos(t)} fill="none" stroke="#1C1C1E" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"/>)}
+  </svg>;
+}
+function printContrato(c){const w=window.open('','_blank');if(!w){nAlert('Permite las ventanas emergentes para imprimir.');return}
+  const f=(k,t)=>{const s=c.firmas[k];return '<td><b>'+t+'</b>'+(s?'<div class="f">'+(s.trazo.length?firmaSvg(s.trazo):'<i>'+xe(s.nombre)+'</i>')+'</div>'+[s.nombre,'DNI o NIE '+s.nif,s.cargo,'Firmado: '+new Date(s.fecha).toLocaleString('es-ES',{dateStyle:'long',timeStyle:'medium',timeZone:'Europe/Madrid'})+' (hora de Madrid)','Cuenta: '+s.cuenta,'IP: '+(s.ip||'—'),'Navegador: '+s.navegador].map(xe).join('<br>'):'<p>Sin firmar</p>')+'</td>'};
+  w.document.write('<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Contrato de encargo de tratamiento '+c.numero+'</title><style>@page{size:A4;margin:18mm}body{font-family:-apple-system,Segoe UI,Arial,sans-serif;color:#1C1C1E;font-size:11.5px;line-height:1.5}h1{font-size:19px;margin:0 0 4px}h2{font-size:13px;margin:16px 0 4px;break-after:avoid}p{margin:0 0 6px}table{width:100%;border-collapse:collapse;margin-top:18px;break-inside:avoid;table-layout:fixed}td{border:1px solid #C7C7CC;padding:10px;vertical-align:top;font-size:10px;overflow-wrap:anywhere}.f{height:78px;display:flex;align-items:center;font-size:22px;font-family:cursive}.h{font-size:9.5px;color:#6E6E73;margin-top:10px;overflow-wrap:anywhere}</style></head><body><h1>'+xe(c.texto.titulo)+'</h1><p>Contrato n.º '+c.numero+' · texto versión '+xe(c.texto.version)+(c.estado==='firmado'?'':' · <b>Pendiente de firma</b>')+'</p>'+c.texto.secciones.map(s=>'<h2>'+xe(s.t)+'</h2>'+s.p.map(p=>'<p>'+xe(p)+'</p>').join('')).join('')+'<table><tr>'+f('consulta','Por la Consulta')+f('agencia','Por ALINEA')+'</tr></table><p class="h">Huella SHA-256 del texto: '+c.huella+'</p></body></html>');
+  w.document.close();w.focus();setTimeout(()=>w.print(),300)}
+function ContratoDatos({parte,titulo,c,onSaved}){
+  const [d,setD]=useState(c.datos[parte]);const [busy,setBusy]=useState(false);const [msg,setMsg]=useState(null);
+  const dirty=c.campos[parte].some(f=>(d[f.k]||'')!==(c.datos[parte][f.k]||''));
+  const save=async e=>{e.preventDefault();if(busy||!dirty)return;setBusy(true);setMsg(null);const r=await DB.contrato('/datos','PUT',{[parte]:d});setBusy(false);if(r.error){setMsg({t:r.error});return}setD(r.datos[parte]);setMsg({ok:true,t:'Datos guardados.'});onSaved(r)};
+  return <Cd style={{padding:16,marginBottom:14}}><form onSubmit={save}>
+    <p style={{fontSize:16,fontWeight:700,color:TX,marginBottom:12}}>{titulo}</p>
+    <div className="hc-grid">{c.campos[parte].map(f=><Field key={f.k} label={f.l+(f.opcional?' (si lo hay)':'')}><input type={f.k==='email'?'email':'text'} aria-label={f.l} maxLength={200} value={d[f.k]||''} onChange={e=>{setD({...d,[f.k]:e.target.value});setMsg(null)}} style={fldSt}/></Field>)}</div>
+    <button type="submit" disabled={!dirty||busy} className="press clay-btn" style={{background:P,color:'#fff',border:'none',borderRadius:14,padding:'13px 20px',fontWeight:600,fontSize:16,width:'100%',fontFamily:'inherit',opacity:!dirty||busy?.45:1}}>{busy?'Guardando…':'Guardar datos'}</button>
+    {msg&&<p role="status" style={{fontSize:14,marginTop:10,fontWeight:600,color:msg.ok?'#248A3D':'#D70015'}}>{msg.t}</p>}
+  </form></Cd>;
+}
+function ContratoFirma({c,onDone,onStale}){
+  const yo=c.datos[c.parte];const [modo,setModo]=useState('dibujo');const [trazo,setTrazo]=useState([]);const [ok,setOk]=useState(false);const [pw,setPw]=useState('');const [busy,setBusy]=useState(false);const [err,setErr]=useState('');
+  const falta=modo==='dibujo'&&!trazo.length?'Dibuja tu firma en el recuadro.':!ok?'Marca la casilla para aceptar el contrato.':!pw?'Escribe tu contraseña.':'';
+  const sign=async e=>{e.preventDefault();if(busy)return;if(falta){setErr(falta);return}setBusy(true);setErr('');const r=await DB.contrato('/firmar','POST',{password:pw,huella:c.huella,acepta:true,trazo:modo==='dibujo'?trazo:[]});setBusy(false);
+    if(r.error){setErr(r.error);setPw('');if(r.cambiado)onStale();return}onDone(r)};
+  return <Cd style={{padding:16,marginBottom:14}}><form onSubmit={sign}>
+    <p style={{fontSize:17,fontWeight:700,color:TX}}>Firmar el contrato</p>
+    <p style={{fontSize:14,color:TS,lineHeight:1.45,margin:'4px 0 14px'}}>En nombre de <b>{yo.titular}</b> firma <b>{yo.representante}</b> ({yo.cargo}).</p>
+    <Seg value={modo==='dibujo'?'Dibujar la firma':'Usar mi nombre'} opts={['Dibujar la firma','Usar mi nombre']} onChange={v=>{if(v){setModo(v==='Dibujar la firma'?'dibujo':'nombre');setErr('')}}}/>
+    <div style={{margin:'12px 0 14px'}}>{modo==='dibujo'?<><FirmaPad trazo={trazo} onChange={t=>{setTrazo(t);setErr('')}}/><button type="button" disabled={!trazo.length} onClick={()=>setTrazo([])} className="press" style={{border:'none',background:'none',color:P,fontSize:14,fontWeight:600,fontFamily:'inherit',padding:'10px 2px',opacity:trazo.length?1:.4}}>Borrar y repetir</button></>
+      :<p style={{fontFamily:'cursive',fontSize:26,color:TX,padding:'18px 14px',background:'#fff',border:'1.5px solid #C7C7CC',borderRadius:14,maxWidth:480}}>{yo.representante}</p>}</div>
+    <label style={{display:'flex',gap:10,alignItems:'flex-start',fontSize:14.5,lineHeight:1.45,color:TX,marginBottom:14,cursor:'pointer'}}><input type="checkbox" checked={ok} onChange={e=>{setOk(e.target.checked);setErr('')}} style={{width:20,height:20,flex:'0 0 20px',marginTop:1}}/><span>He leído el contrato y lo acepto en nombre de {yo.titular}, con poder para firmarlo.</span></label>
+    <Field label="Tu contraseña de la app" hint="Confirma que eres tú quien firma."><input type="password" autoComplete="current-password" aria-label="Tu contraseña de la app" value={pw} onChange={e=>{setPw(e.target.value);setErr('')}} style={fldSt}/></Field>
+    {err&&<p role="alert" style={{fontSize:14,fontWeight:600,color:'#D70015',marginBottom:10}}>{err}</p>}
+    <button type="submit" disabled={busy} className="press clay-btn" style={{background:P,color:'#fff',border:'none',borderRadius:14,padding:'14px 20px',fontWeight:600,fontSize:16,width:'100%',fontFamily:'inherit',opacity:busy?.45:1}}>{busy?'Firmando…':'Firmar contrato'}</button>
+    <p style={{fontSize:12.5,color:TM,lineHeight:1.45,marginTop:10}}>Se guardan la fecha y la hora, tu cuenta, la dirección IP, el navegador y la huella digital del texto.</p>
+  </form></Cd>;
+}
+function ContratoTexto({c}){
+  const P2=t=>t.split(/(\[Pendiente: [^\]]+\])/).map((x,i)=>i%2?<span key={i} style={{background:'#FFF4E5',color:'#8A4B00',padding:'1px 6px',borderRadius:6,fontWeight:600}}>{x}</span>:x);
+  return <Cd style={{padding:0,marginBottom:14,overflow:'hidden'}}>
+    <div style={{display:'flex',alignItems:'center',gap:10,padding:'14px 16px',borderBottom:'0.5px solid '+BD}}><p style={{flex:1,fontSize:16,fontWeight:700,color:TX}}>{c.texto.titulo}</p><button onClick={()=>printContrato(c)} className="press" style={{border:'none',background:'rgba(118,118,128,.12)',color:P,borderRadius:10,padding:'10px 12px',fontSize:13.5,fontWeight:600,fontFamily:'inherit',display:'flex',alignItems:'center',gap:6,whiteSpace:'nowrap'}}><Icon n="print" size={15}/>Imprimir o PDF</button></div>
+    <div tabIndex={0} role="region" aria-label="Texto del contrato" style={{maxHeight:'60vh',overflowY:'auto',padding:'4px 16px 18px'}}>{c.texto.secciones.map(s=><section key={s.t}><h3 style={{fontSize:15.5,fontWeight:700,color:TX,margin:'18px 0 6px'}}>{s.t}</h3>{s.p.map((p,i)=><p key={i} style={{fontSize:14.5,lineHeight:1.6,color:TX,marginBottom:8,maxWidth:720}}>{P2(p)}</p>)}</section>)}</div>
+  </Cd>;
+}
+function ContratoPanel({role}){
+  const [c,setC]=useState(null);const [old,setOld]=useState(null);
+  const load=()=>DB.contrato().then(setC);
+  useEffect(()=>{if(DB.ready)load()},[]);
+  if(!DB.ready)return <Cd style={{padding:16}}><p style={{fontSize:14,color:TS}}>Disponible al conectar el servidor.</p></Cd>;
+  if(!c)return <Cd style={{padding:16}}><p style={{fontSize:14,color:TS}}>Cargando…</p></Cd>;
+  if(c.error)return <Cd style={{padding:16}}><p style={{fontSize:14,color:TS,marginBottom:12}}>No se pudo cargar el contrato.</p><Btn small onClick={()=>{setC(null);load()}}>Reintentar</Btn></Cd>;
+  if(old)return <div><button onClick={()=>setOld(null)} className="press" style={{border:'none',background:'none',color:P,fontSize:15,fontWeight:600,fontFamily:'inherit',padding:'8px 0 14px'}}>‹ Volver al contrato actual</button><ContratoTexto c={old}/></div>;
+  const upd=r=>setC(p=>({...r,anteriores:r.anteriores||p.anteriores}));
+  const admin=role==='admin';const act=async(ruta,msg,o)=>{if(!await nConfirm(msg,o))return;const r=await DB.contrato(ruta,'POST',{});if(r.error){await nAlert(r.error);load();return}load()};
+  const miFalta=c.faltan.filter(f=>f.parte===c.parte);const otraFalta=c.faltan.filter(f=>f.parte!==c.parte);
+  const puede=c.integro&&((admin&&c.estado==='borrador'&&!c.faltan.length)||(!admin&&c.estado==='pendiente_consulta'));
+  const [col,tit,txt]=c.estado==='firmado'?['#248A3D','✓ Contrato firmado','Firmado por las dos partes el '+fmtDateTime(c.firmadoEl)+'. Puedes imprimirlo o guardarlo en PDF.']
+    :c.estado==='pendiente_consulta'?['#8A4B00',admin?'Falta la firma de la consulta':'Pendiente de tu firma',admin?'ALINEA ya ha firmado. La doctora lo verá en esta misma pantalla al entrar con su cuenta.':'ALINEA ya ha firmado. Lee el contrato y firma al final de esta pantalla.']
+    :c.faltan.length?['#8A4B00','Faltan datos para poder firmar',admin?'Completa los datos de las dos partes. Primero firma ALINEA y después la doctora.':miFalta.length?'Completa los datos de la consulta. Después firmará ALINEA y te tocará a ti.':'Los datos de la consulta están completos. Falta que ALINEA complete los suyos y firme.']
+    :['#8A4B00',admin?'Listo para tu firma':'Falta la firma de ALINEA',admin?'Revisa el texto y firma. Después podrá firmar la doctora.':'Cuando ALINEA firme, podrás firmar tú aquí.'];
+  return <div>
+    <Cd style={{padding:16,marginBottom:14}}>
+      <p style={{fontSize:17,fontWeight:700,color:TX}}>Contrato de protección de datos</p>
+      <p style={{fontSize:13.5,color:TS,lineHeight:1.45,margin:'4px 0 12px'}}>Acuerdo entre la consulta y ALINEA que exige el RGPD para que ALINEA pueda mantener la app con datos de pacientes.</p>
+      <p role="status" style={{fontSize:15,fontWeight:700,color:col}}>{tit}</p><p style={{fontSize:14,color:TX,lineHeight:1.45,marginTop:3}}>{txt}</p>
+      {admin&&c.faltan.length>0&&<p style={{fontSize:13,color:TM,lineHeight:1.45,marginTop:8}}>Quedan {c.faltan.length} {c.faltan.length===1?'dato':'datos'}: {miFalta.length} de ALINEA y {otraFalta.length} de la consulta.</p>}
+      {!c.integro&&<p role="alert" style={{fontSize:14,fontWeight:700,color:'#D70015',marginTop:8}}>El texto guardado no coincide con el que se firmó. Avisa a ALINEA.</p>}
+    </Cd>
+    {c.estado==='borrador'&&<ContratoDatos key={'c'+c.numero} parte="consulta" titulo="Datos de la consulta" c={c} onSaved={upd}/>}
+    {c.estado==='borrador'&&admin&&<ContratoDatos key={'a'+c.numero} parte="agencia" titulo="Datos de ALINEA" c={c} onSaved={upd}/>}
+    <ContratoTexto c={c}/>
+    {puede&&<ContratoFirma key={c.huella} c={c} onDone={upd} onStale={load}/>}
+    {(c.firmas.agencia||c.firmas.consulta)&&<Cd style={{padding:16,marginBottom:14}}><p style={{fontSize:16,fontWeight:700,color:TX,marginBottom:10}}>Firmas</p><div className="hc-grid">{[['consulta','Por la consulta'],['agencia','Por ALINEA']].map(([k,l])=>{const s=c.firmas[k];return <div key={k} style={{marginBottom:12}}><p style={{fontSize:13,fontWeight:600,color:TS}}>{l}</p>{s?<>{s.trazo.length?<svg viewBox={'0 0 '+FIRMA_W+' '+FIRMA_H} role="img" aria-label={'Firma de '+s.nombre} style={{width:210,display:'block'}}>{s.trazo.map((t,i)=><polyline key={i} points={firmaPuntos(t)} fill="none" stroke="#1C1C1E" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"/>)}</svg>:<p style={{fontFamily:'cursive',fontSize:22,padding:'14px 0'}}>{s.nombre}</p>}<p style={{fontSize:14,fontWeight:600,color:TX}}>{s.nombre}</p><p style={{fontSize:12.5,color:TM}}>{s.cargo} · {fmtDateTime(s.fecha)}</p></>:<p style={{fontSize:14,color:TM,marginTop:6}}>Sin firmar</p>}</div>})}</div>
+      {admin&&c.estado==='pendiente_consulta'&&<Btn small color="#6E6E73" onClick={()=>act('/retirar-firma','Podrás corregir los datos y tendrás que volver a firmar.',{title:'¿Retirar la firma de ALINEA?',ok:'Retirar firma'})}>Retirar mi firma para corregir</Btn>}
+      {admin&&c.estado==='firmado'&&<Btn small color="#6E6E73" onClick={()=>act('/nuevo','El contrato firmado se conserva. El nuevo tendrá que firmarse otra vez por las dos partes.',{title:'¿Preparar un contrato nuevo?',ok:'Preparar'})}>Preparar un contrato nuevo</Btn>}
+    </Cd>}
+    {(c.anteriores||[]).length>0&&<Cd style={{padding:16}}><p style={{fontSize:16,fontWeight:700,color:TX,marginBottom:6}}>Contratos anteriores</p>{c.anteriores.map(a=><button key={a.id} onClick={async()=>{const r=await DB.contrato('/'+a.id);if(r.error)nAlert('No se pudo abrir el contrato.');else setOld(r)}} className="press" style={{display:'block',width:'100%',textAlign:'left',border:'none',background:'none',color:P,fontSize:14.5,fontWeight:600,fontFamily:'inherit',padding:'10px 0'}}>Contrato n.º {a.numero}, firmado el {fmtDateTime(a.firmadoEl)}</button>)}</Cd>}
+  </div>;
 }
 
 // ═══ DATOS Y COPIAS DE SEGURIDAD (Gestión) ═══

@@ -27,6 +27,7 @@ import gdprRoutes from './routes/gdpr.routes.js';
 import clinicalRoutes from './routes/clinical.routes.js';
 import backupRoutes from './routes/backup.routes.js';
 import mailRoutes from './routes/mail.routes.js';
+import contratoRoutes from './routes/contrato.routes.js';
 import usageRoutes from './routes/usage.routes.js';
 import recipeImportRoutes from './routes/recipeImport.routes.js';
 import engagementRoutes from './routes/engagement.routes.js';
@@ -143,6 +144,7 @@ export async function buildApp({ serverless = false } = {}) {
   await fastify.register(clinicalRoutes);
   await fastify.register(backupRoutes);
   await fastify.register(mailRoutes);
+  await fastify.register(contratoRoutes);
   await fastify.register(usageRoutes);
   await fastify.register(recipeImportRoutes);
   await fastify.register(engagementRoutes);
