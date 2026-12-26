@@ -45,6 +45,9 @@ const MODULOS: Record<string, any> = {
 // deno-lint-ignore no-explicit-any
 const g = globalThis as any;
 g.__nusalEnv = { ...Deno.env.toObject(), CORS_ORIGIN: ORIGEN_WEB };
+// Opcionales: sin ellos no salen correos o no hay IA. Solo se anotan los nombres, nunca los valores.
+const sinPoner = ["SMTP_HOST", "SMTP_USER", "SMTP_PASS", "MAIL_FROM", "GEMINI_API_KEY", "ANTHROPIC_API_KEY"].filter((n) => !g.__nusalEnv[n]);
+if (sinPoner.length) console.warn("NUSAL: ajustes opcionales sin poner: " + sinPoner.join(", "));
 
 async function descargar(url: string, huella: string) {
   const r = await fetch(url);
