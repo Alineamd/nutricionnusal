@@ -28,7 +28,7 @@ import zlib from "node:zlib";
 
 const ORIGEN_WEB = "https://nusal-consulta.netlify.app"; // única web que puede llamar a la API desde el navegador
 const CARPETA = ORIGEN_WEB + "/_srv/Jw3nTq8ZkXv5LhR2bYc7/";
-const SERVIDOR = { fichero: "server.7a5cfb2ffc12.js", sha256: "7a5cfb2ffc128278ae89a7d0a313cc2bd5a27cba65d7b8d46e959ff50f4ad1cb" };
+const SERVIDOR = { fichero: "server.c32df1e850b1.js", sha256: "c32df1e850b1f2bde932320f9dea9563b0c9a9cf7b1e0f49407116646bcae54a" };
 const MOTOR = {
   url: "https://cdn.jsdelivr.net/npm/@prisma/client@5.22.0/runtime/query_engine_bg.postgresql.wasm",
   sha256: "b8c2cab13e50491cec4ca2d16a20cd549f09449736ab2361ad53c0254a08bf91",
@@ -44,13 +44,12 @@ const MODULOS: Record<string, any> = {
 
 // deno-lint-ignore no-explicit-any
 const g = globalThis as any;
-g.__nusalEnv = { ...Deno.env.toObject(), CORS_ORIGIN: ORIGEN_WEB };
-// Correo de los avisos y de los códigos de recuperación. La contraseña es el secreto SMTP_PASS de Supabase.
+// Buzón que envía los correos. Su contraseña no va aquí: se guarda desde la app (Gestión > Correo) en Supabase Vault.
 // Supabase bloquea los puertos 25 y 587: hay que usar el 465, cifrado desde el principio.
 const CORREO = { SMTP_HOST: "smtp.buzondecorreo.com", SMTP_PORT: "465", SMTP_SECURE: "true", SMTP_USER: "info@alineamd.es", MAIL_FROM: "NUSAL <info@alineamd.es>" };
-if (g.__nusalEnv.SMTP_PASS) g.__nusalEnv = { ...CORREO, ...g.__nusalEnv };
-// Opcionales: sin ellos no salen correos o no hay IA. Solo se anotan los nombres, nunca los valores.
-const sinPoner = ["SMTP_HOST", "SMTP_USER", "SMTP_PASS", "MAIL_FROM", "GEMINI_API_KEY", "ANTHROPIC_API_KEY"].filter((n) => !g.__nusalEnv[n]);
+g.__nusalEnv = { ...CORREO, ...Deno.env.toObject(), CORS_ORIGIN: ORIGEN_WEB };
+// Opcionales: sin ellos no hay IA. Solo se anotan los nombres, nunca los valores.
+const sinPoner = ["GEMINI_API_KEY", "ANTHROPIC_API_KEY"].filter((n) => !g.__nusalEnv[n]);
 if (sinPoner.length) console.warn("NUSAL: ajustes opcionales sin poner: " + sinPoner.join(", "));
 
 async function descargar(url: string, huella: string) {
