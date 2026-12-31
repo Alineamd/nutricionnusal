@@ -7,13 +7,14 @@ import { logAudit } from '../services/audit.js';
 // Personal clínico: dieta vigente + dieta preparada en borrador (aún no enviada al paciente)
 const STAFF_ASG_WHERE = { OR: [{ isCurrent: true }, { status: 'borrador' }] };
 const STAFF_ASG_SELECT = { weeklyDietId: true, isCurrent: true, status: true };
+const CESTA = { orderBy: { createdAt: 'desc' }, take: 1, include: { items: { orderBy: { name: 'asc' } } } };
 
 export default async function patientsRoutes(fastify) {
   // Listar pacientes (admin)
   fastify.get('/patients', { preHandler: [fastify.requireStaff] }, async () => {
     const patients = await prisma.patient.findMany({
       where: { isActive: true },
-      include: { user: true, weights: { orderBy: { recordedAt: 'asc' } }, questions: true, assignments: { where: STAFF_ASG_WHERE, orderBy: { startDate: 'desc' }, select: STAFF_ASG_SELECT } },
+      include: { user: true, weights: { orderBy: { recordedAt: 'asc' } }, questions: true, shoppingLists: CESTA, assignments: { where: STAFF_ASG_WHERE, orderBy: { startDate: 'desc' }, select: STAFF_ASG_SELECT } },
     });
     return patients.map(fmtPatient);
   });
@@ -24,7 +25,7 @@ export default async function patientsRoutes(fastify) {
     const p = await prisma.patient.findUnique({
       where: { id: req.params.id },
       // Las notas privadas (anotaciones de la profesional) solo viajan al personal clínico, nunca al paciente
-      include: { user: true, weights: { orderBy: { recordedAt: 'asc' } }, questions: { include: { replies: true } }, notes: staff,
+      include: { user: true, weights: { orderBy: { recordedAt: 'asc' } }, questions: { include: { replies: true } }, notes: staff, shoppingLists: CESTA,
         // El paciente solo recibe su dieta vigente; las dietas en borrador solo viajan al personal clínico
         assignments: staff ? { where: STAFF_ASG_WHERE, orderBy: { startDate: 'desc' }, select: STAFF_ASG_SELECT } : { where: { isCurrent: true }, orderBy: { startDate: 'desc' }, take: 1, select: { weeklyDietId: true } } },
     });
@@ -122,7 +123,14 @@ export default async function patientsRoutes(fastify) {
   });
 }
 
+// Cesta retocada por la profesional. Solo vale para la dieta con la que se guardó; null = se genera desde la dieta
+function cestaGuardada(p, dietId) {
+  const l = (p.shoppingLists || [])[0];
+  return l && l.weeklyDietId === dietId ? l.items.map((i, n) => ({ id: n + 1, n: i.name, cat: i.category, ck: false })) : null;
+}
+
 function fmtPatient(p) {
+  const dietId = (p.assignments || []).find((a) => a.isCurrent !== false && a.status !== 'borrador')?.weeklyDietId || null; // dieta que el paciente ve ahora
   return {
     id: p.id,
     consentAccepted: p.consentAccepted,
@@ -155,7 +163,8 @@ function fmtPatient(p) {
     notes: (p.notes || []).map((n) => ({ dt: new Date(n.createdAt).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }), tx: decStr(n.text) })),
     questions: (p.questions || []).map((q) => ({ id: q.id, tx: q.text, ans: q.isAnswered, rp: q.replies?.[0]?.text || null, dt: new Date(q.createdAt).toLocaleDateString('es-ES') })),
     pq: (p.questions || []).filter((q) => !q.isAnswered).length,
-    dietId: (p.assignments || []).find((a) => a.isCurrent !== false && a.status !== 'borrador')?.weeklyDietId || null,   // dieta que el paciente ve ahora
+    dietId,
+    shoppingList: cestaGuardada(p, dietId),
     // Dieta preparada que el paciente todavía NO ve (solo llega al personal clínico)
     // (a un paciente nunca le llega: su consulta no pide las asignaciones en borrador)
     draftDietId: (p.assignments || []).find((a) => a.status === 'borrador')?.weeklyDietId || null,
