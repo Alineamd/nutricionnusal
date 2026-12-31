@@ -71,7 +71,18 @@ body.is-pc{background:#F2F2F7}
   body{background:#F2F2F7}
 }
 select{appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%237B2D8E' d='M6 8L1 3h10z'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center}
-.toast{position:fixed;top:20px;left:50%;transform:translateX(-50%);background:#1C1917;color:#fff;padding:12px 22px;border-radius:18px;font-size:13px;z-index:9999;animation:sUp .3s ease}
+/* ── Foco visible, avisos y ventanas ── */
+:focus-visible{outline:3px solid #7B2D8E;outline-offset:2px}
+[tabindex="-1"]:focus{outline:none}
+[role=button]:focus-visible{outline-offset:-3px;border-radius:12px}
+p[role=button]:focus-visible,span[role=button]:focus-visible,[role=checkbox]:focus-visible{outline-offset:3px;border-radius:6px}
+[role=alertdialog] button:focus-visible{outline-offset:-4px;border-radius:14px}
+input:focus-visible,textarea:focus-visible,select:focus-visible{outline:none}
+.avisos{position:fixed;top:calc(14px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:9999;width:max-content;max-width:min(460px,calc(100vw - 24px));pointer-events:none}
+.aviso{display:flex;align-items:center;gap:10px;color:#fff;padding:11px 14px;border-radius:14px;font-size:14px;font-weight:600;line-height:1.35;margin-bottom:8px;box-shadow:0 8px 30px rgba(0,0,0,.2);pointer-events:auto;animation:sUp .3s ease}
+.aviso button{min-width:32px;min-height:32px;display:flex;align-items:center;justify-content:center;padding:0 10px;border:none;border-radius:9px;background:rgba(255,255,255,.2);color:#fff;font:inherit;font-weight:700;cursor:pointer}
+.aviso button:focus-visible{outline-color:#fff}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 </style>
 </head>
 <body>
@@ -82,6 +93,6 @@ select{appearance:none;-webkit-appearance:none;background-image:url("data:image/
 <script src="/vendor/react-dom.production.min.js"></script>
 <script src="/vendor/prop-types.min.js"></script>
 <script src="/vendor/Recharts.js"></script>
-<script src="/assets/app.46258f6648.js"></script>
+<script src="/assets/app.31466e73de.js"></script>
 </body>
 </html>

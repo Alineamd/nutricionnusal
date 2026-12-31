@@ -125,6 +125,7 @@ export default async function dietsRoutes(fastify) {
         });
       } else {
         await tx.patientDietAssignment.updateMany({ where: { patientId, isCurrent: true }, data: { isCurrent: false } });
+        await tx.shoppingList.deleteMany({ where: { patientId } }); // dieta nueva, cesta nueva
         await tx.patientDietAssignment.create({
           data: { patientId, weeklyDietId: diet.id, isCurrent: true, status: 'enviada', sentAt: new Date() },
         });
@@ -145,6 +146,7 @@ export default async function dietsRoutes(fastify) {
     const now = new Date();
     await prisma.$transaction([
       prisma.patientDietAssignment.updateMany({ where: { patientId, isCurrent: true }, data: { isCurrent: false } }),
+      prisma.shoppingList.deleteMany({ where: { patientId } }), // dieta nueva, cesta nueva
       prisma.patientDietAssignment.update({ where: { id: pending.id }, data: { isCurrent: true, status: 'enviada', startDate: now, sentAt: now } }),
       prisma.patientDietAssignment.deleteMany({ where: { patientId, status: 'borrador', id: { not: pending.id } } }),
     ]);
